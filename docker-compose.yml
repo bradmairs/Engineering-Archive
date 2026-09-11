@@ -1,0 +1,32 @@
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "file:/data/app/archive.db"
+      MEDIA_ROOT: /data/media
+      FILES_ROOT: /data/files
+      APP_DATA_DIR: /data/app
+      SCAN_ON_STARTUP: "true"
+      SCAN_INTERVAL_MINUTES: "60"
+      ASSET_MATCH_RADIUS_METERS: "200"
+      ENABLE_GEOCODING: "true"
+      GEOCODE_USER_AGENT: "${GEOCODE_USER_AGENT:-engineering-archive/0.1 (set-your-contact-email)}"
+      CORS_ORIGIN: "*"
+    volumes:
+      - app_data:/data/app
+      - ${MEDIA_HOST_PATH}:/data/media
+      - ${FILES_HOST_PATH}:/data/files
+    expose:
+      - "4000"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  app_data:

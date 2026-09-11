@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite has no native enum support in Prisma, so these are plain strings
+// constrained by application code:
+//   MediaKind:   "PHOTO" | "VIDEO"
+//   ScanTarget:  "MEDIA" | "FILES"
+//   ScanStatus:  "RUNNING" | "SUCCEEDED" | "FAILED"
+
+model AssetType {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  icon      String? // icon name shown in the UI
+  color     String? // hex color used for map pins / badges
+  createdAt DateTime @default(now())
+
+  assets Asset[]
+}
+
+model Asset {
+  id          String   @id @default(cuid())
+  name        String
+  assetTypeId String?
+  assetType   AssetType? @relation(fields: [assetTypeId], references: [id])
+  description String?
+  lat         Float?
+  lon         Float?
+  address     String?
+
+  parentId String?
+  parent   Asset?  @relation("AssetHierarchy", fields: [parentId], references: [id])
+  children Asset[] @relation("AssetHierarchy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  mediaItems    MediaItem[]
+  fileDocuments FileDocument[]
+
+  @@index([assetTypeId])
+  @@index([parentId])
+}
+
+model Tag {
+  id   String @id @default(cuid())
+  name String @unique
+
+  media MediaTag[]
+}
+
+model MediaTag {
+  mediaItemId String
+  tagId       String
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  tag         Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([mediaItemId, tagId])
+}
+
+model MediaItem {
+  id           String    @id @default(cuid())
+  relPath      String    @unique // path relative to the media volume root
+  fileName     String
+  kind         String // "PHOTO" | "VIDEO"
+  mimeType     String?
+  fileSize     Int
+  checksum     String? // sha1, used to detect renames/dupes
+  capturedAt   DateTime? // from EXIF/QuickTime metadata
+  importedAt   DateTime  @default(now())
+  modifiedAt   DateTime // filesystem mtime
+
+  width       Int?
+  height      Int?
+  durationSec Float?
+
+  cameraMake  String?
+  cameraModel String?
+  lensModel   String?
+
+  gpsLat       Float?
+  gpsLon       Float?
+  gpsAltitude  Float?
+  locationName String? // reverse-geocoded short name
+  address      String? // reverse-geocoded full address
+
+  thumbnailPath String? // relative path under the thumbnail cache dir
+  rawMetadata   String? // JSON blob of the full extracted metadata
+
+  assetId    String?
+  asset      Asset?  @relation(fields: [assetId], references: [id])
+  needsReview Boolean @default(true) // true until a human confirms the auto-matched asset
+
+  tags MediaTag[]
+
+  @@index([assetId])
+  @@index([capturedAt])
+  @@index([kind])
+}
+
+model FileDocument {
+  id         String   @id @default(cuid())
+  relPath    String   @unique // path relative to the files volume root
+  fileName   String
+  fileSize   Int
+  checksum   String?
+  mimeType   String?
+  category   String? // e.g. drawing, report, spec, correspondence
+  description String?
+  importedAt DateTime @default(now())
+  modifiedAt DateTime
+
+  assetId String?
+  asset   Asset? @relation(fields: [assetId], references: [id])
+
+  @@index([assetId])
+  @@index([category])
+}
+
+model GeocodeCache {
+  id           String   @id @default(cuid())
+  latRounded   Float
+  lonRounded   Float
+  locationName String?
+  address      String?
+  fetchedAt    DateTime @default(now())
+
+  @@unique([latRounded, lonRounded])
+}
+
+model ScanRun {
+  id           String   @id @default(cuid())
+  target       String // "MEDIA" | "FILES"
+  status       String   @default("RUNNING") // "RUNNING" | "SUCCEEDED" | "FAILED"
+  startedAt    DateTime @default(now())
+  finishedAt   DateTime?
+  filesScanned Int        @default(0)
+  filesAdded   Int        @default(0)
+  filesUpdated Int        @default(0)
+  filesRemoved Int        @default(0)
+  errors       String? // JSON array of { path, message }
+}

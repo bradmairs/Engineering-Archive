@@ -1,0 +1,102 @@
+export type MediaKind = "PHOTO" | "VIDEO";
+
+export interface AssetType {
+  id: string;
+  key: string;
+  label: string;
+  icon: string | null;
+  color: string | null;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  assetTypeId: string | null;
+  assetType?: AssetType | null;
+  description: string | null;
+  lat: number | null;
+  lon: number | null;
+  address: string | null;
+  parentId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { mediaItems: number; fileDocuments: number; children: number };
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+}
+
+export interface MediaItem {
+  id: string;
+  relPath: string;
+  fileName: string;
+  kind: MediaKind;
+  fileSize: number;
+  checksum: string | null;
+  capturedAt: string | null;
+  importedAt: string;
+  modifiedAt: string;
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+  cameraMake: string | null;
+  cameraModel: string | null;
+  lensModel: string | null;
+  gpsLat: number | null;
+  gpsLon: number | null;
+  gpsAltitude: number | null;
+  locationName: string | null;
+  address: string | null;
+  thumbnailPath: string | null;
+  assetId: string | null;
+  asset?: Asset | null;
+  needsReview: boolean;
+  tags: { tag: Tag }[];
+}
+
+export interface FileDocument {
+  id: string;
+  relPath: string;
+  fileName: string;
+  fileSize: number;
+  checksum: string | null;
+  category: string | null;
+  description: string | null;
+  importedAt: string;
+  modifiedAt: string;
+  assetId: string | null;
+  asset?: Asset | null;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ScanRun {
+  id: string;
+  target: "MEDIA" | "FILES";
+  status: "RUNNING" | "SUCCEEDED" | "FAILED";
+  startedAt: string;
+  finishedAt: string | null;
+  filesScanned: number;
+  filesAdded: number;
+  filesUpdated: number;
+  filesRemoved: number;
+  errors: string | null;
+}
+
+export interface Stats {
+  totalMedia: number;
+  totalPhotos: number;
+  totalVideos: number;
+  unassignedMedia: number;
+  needsReview: number;
+  totalFiles: number;
+  totalAssets: number;
+  byAssetType: { id: string; label: string; color: string | null; _count: { assets: number } }[];
+}
