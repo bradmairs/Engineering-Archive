@@ -1,0 +1,95 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import { api } from "../api/client";
+import MediaCard from "../components/MediaCard";
+import { formatBytes } from "../lib/format";
+
+export default function AssetDetail() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+
+  const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
+  const { data: media } = useQuery({
+    queryKey: ["media", { assetId: id }],
+    queryFn: () => api.media.list({ assetId: id, pageSize: 24 }),
+    enabled: !!id,
+  });
+  const { data: files } = useQuery({
+    queryKey: ["files", { assetId: id }],
+    queryFn: () => api.files.list({ assetId: id, pageSize: 50 }),
+    enabled: !!id,
+  });
+
+  if (!asset) return <p className="text-slate-500">Loading…</p>;
+
+  return (
+    <div>
+      <button onClick={() => navigate(-1)} className="mb-4 text-sm text-brand-600 hover:underline">
+        ← Back
+      </button>
+
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold">{asset.name}</h1>
+          {asset.assetType && <p className="text-sm text-slate-500">{asset.assetType.label}</p>}
+          {asset.description && <p className="mt-1 text-sm">{asset.description}</p>}
+          {asset.lat && asset.lon && (
+            <a
+              className="mt-1 inline-block text-xs text-brand-600 hover:underline"
+              target="_blank"
+              rel="noreferrer"
+              href={`https://www.openstreetmap.org/?mlat=${asset.lat}&mlon=${asset.lon}#map=17/${asset.lat}/${asset.lon}`}
+            >
+              View on map
+            </a>
+          )}
+        </div>
+      </div>
+
+      <section className="mb-8">
+        <h2 className="mb-3 text-sm font-semibold text-slate-500">Media ({media?.total ?? 0})</h2>
+        {media?.items.length ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {media.items.map((item) => (
+              <MediaCard key={item.id} item={item} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">No media assigned to this asset yet.</p>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-sm font-semibold text-slate-500">Files ({files?.total ?? 0})</h2>
+        {files?.items.length ? (
+          <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
+                <tr>
+                  <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Category</th>
+                  <th className="px-3 py-2">Size</th>
+                </tr>
+              </thead>
+              <tbody>
+                {files.items.map((f) => (
+                  <tr key={f.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2">
+                      <a href={api.files.downloadUrl(f.id)} className="text-brand-600 hover:underline">
+                        {f.fileName}
+                      </a>
+                    </td>
+                    <td className="px-3 py-2">{f.category}</td>
+                    <td className="px-3 py-2">{formatBytes(f.fileSize)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">No files assigned to this asset yet.</p>
+        )}
+      </section>
+    </div>
+  );
+}
