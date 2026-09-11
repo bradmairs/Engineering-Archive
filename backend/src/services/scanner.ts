@@ -1,12 +1,10 @@
 import path from "node:path";
 import { config, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../config.js";
 import { prisma } from "../db.js";
+import { findAssetByFolderName } from "./assetMatch.js";
 import { sha1File } from "./checksum.js";
 import { walk } from "./fsWalk.js";
-import { haversineMeters } from "./geo.js";
-import { reverseGeocode } from "./geocode.js";
-import { extractPhotoMetadata, extractVideoMetadata } from "./metadata.js";
-import { generatePhotoThumbnail, generateVideoThumbnail } from "./thumbnails.js";
+import { ingestMediaFile } from "./mediaIngest.js";
 
 const CATEGORY_BY_EXT: Record<string, string> = {
   ".dwg": "drawing",
@@ -29,49 +27,6 @@ interface ScanStats {
   errors: { path: string; message: string }[];
 }
 
-async function findNearestAsset(lat: number, lon: number) {
-  const assets = await prisma.asset.findMany({
-    where: { lat: { not: null }, lon: { not: null } },
-    select: { id: true, lat: true, lon: true },
-  });
-
-  let best: { id: string; distance: number } | null = null;
-  for (const asset of assets) {
-    if (asset.lat === null || asset.lon === null) continue;
-    const distance = haversineMeters(lat, lon, asset.lat, asset.lon);
-    if (distance <= config.assetMatchRadiusMeters && (!best || distance < best.distance)) {
-      best = { id: asset.id, distance };
-    }
-  }
-  return best?.id ?? null;
-}
-
-async function findAssetByFolderName(relPath: string) {
-  const segments = path.dirname(relPath).split("/").filter((s) => s && s !== ".");
-  if (segments.length === 0) return null;
-
-  // Try the most specific (deepest) folder first, then walk up.
-  for (const segment of [...segments].reverse()) {
-    const match = await prisma.asset.findFirst({
-      where: { name: { equals: segment } },
-    });
-    if (match) return match.id;
-  }
-  return null;
-}
-
-async function resolveAsset(
-  relPath: string,
-  gpsLat?: number,
-  gpsLon?: number,
-): Promise<string | null> {
-  if (gpsLat !== undefined && gpsLon !== undefined) {
-    const byGps = await findNearestAsset(gpsLat, gpsLon);
-    if (byGps) return byGps;
-  }
-  return findAssetByFolderName(relPath);
-}
-
 export async function scanMedia(scanRunId: string): Promise<ScanStats> {
   const stats: ScanStats = { filesScanned: 0, filesAdded: 0, filesUpdated: 0, filesRemoved: 0, errors: [] };
   const seenRelPaths = new Set<string>();
@@ -90,58 +45,15 @@ export async function scanMedia(scanRunId: string): Promise<ScanStats> {
         continue; // unchanged, skip re-processing
       }
 
-      const meta = kind === "PHOTO"
-        ? await extractPhotoMetadata(file.absPath)
-        : await extractVideoMetadata(file.absPath);
-
-      const thumbnailPath = kind === "PHOTO"
-        ? await generatePhotoThumbnail(file.absPath, file.relPath)
-        : await generateVideoThumbnail(file.absPath, file.relPath);
-
-      let locationName: string | null = null;
-      let address: string | null = null;
-      if (meta.gpsLat !== undefined && meta.gpsLon !== undefined) {
-        const geo = await reverseGeocode(meta.gpsLat, meta.gpsLon);
-        locationName = geo?.locationName ?? null;
-        address = geo?.address ?? null;
-      }
-
-      const assetId = await resolveAsset(file.relPath, meta.gpsLat, meta.gpsLon);
-      const checksum = await sha1File(file.absPath).catch(() => undefined);
-
-      const data = {
-        fileName: path.basename(file.relPath),
+      await ingestMediaFile({
+        absPath: file.absPath,
+        relPath: file.relPath,
         kind: kind as "PHOTO" | "VIDEO",
-        mimeType: null,
         fileSize: file.stat.size,
-        checksum,
-        capturedAt: meta.capturedAt,
         modifiedAt: file.stat.mtime,
-        width: meta.width,
-        height: meta.height,
-        durationSec: meta.durationSec,
-        cameraMake: meta.cameraMake,
-        cameraModel: meta.cameraModel,
-        lensModel: meta.lensModel,
-        gpsLat: meta.gpsLat,
-        gpsLon: meta.gpsLon,
-        gpsAltitude: meta.gpsAltitude,
-        locationName,
-        address,
-        thumbnailPath,
-        rawMetadata: meta.raw ? JSON.stringify(meta.raw) : null,
-        assetId: assetId ?? undefined,
-      };
-
-      if (existing) {
-        await prisma.mediaItem.update({ where: { id: existing.id }, data });
-        stats.filesUpdated++;
-      } else {
-        await prisma.mediaItem.create({
-          data: { relPath: file.relPath, needsReview: true, ...data },
-        });
-        stats.filesAdded++;
-      }
+      });
+      if (existing) stats.filesUpdated++;
+      else stats.filesAdded++;
     } catch (err) {
       stats.errors.push({ path: file.relPath, message: String(err) });
     }

@@ -97,8 +97,15 @@ model MediaItem {
   asset      Asset?  @relation(fields: [assetId], references: [id])
   needsReview Boolean @default(true) // true until a human confirms the auto-matched asset
 
+  // Set when this item arrived via an external integration (e.g. the APD
+  // project management app) rather than the filesystem scanner, so a
+  // repeated/retried push can be matched and updated instead of duplicated.
+  externalSource String?
+  externalId     String?
+
   tags MediaTag[]
 
+  @@unique([externalSource, externalId])
   @@index([assetId])
   @@index([capturedAt])
   @@index([kind])
@@ -132,6 +139,20 @@ model GeocodeCache {
   fetchedAt    DateTime @default(now())
 
   @@unique([latRounded, lonRounded])
+}
+
+// Keys handed to other services (SirisAI, the APD project-management app)
+// so they can call the external integration API. Only the hash is stored;
+// the raw key is shown once, at creation time.
+model ApiKey {
+  id         String    @id @default(cuid())
+  label      String // e.g. "SirisAI", "APD (GVW)"
+  keyHash    String    @unique
+  keyPrefix  String // first few chars of the raw key, for display/identification only
+  scopes     String // comma-separated: "read", "write"
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
 }
 
 model ScanRun {

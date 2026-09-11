@@ -90,6 +90,20 @@ export interface ScanRun {
   errors: string | null;
 }
 
+export interface ApiKey {
+  id: string;
+  label: string;
+  keyPrefix: string;
+  scopes: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface ApiKeyCreated extends ApiKey {
+  key: string;
+}
+
 export interface Stats {
   totalMedia: number;
   totalPhotos: number;

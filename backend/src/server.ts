@@ -1,9 +1,14 @@
 import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
 import Fastify from "fastify";
 import { config } from "./config.js";
+import apiKeyRoutes from "./routes/apiKeys.js";
 import assetRoutes from "./routes/assets.js";
+import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
+import ingestRoutes from "./routes/ingest.js";
 import mediaRoutes from "./routes/media.js";
+import openapiRoutes from "./routes/openapi.js";
 import scanRoutes from "./routes/scan.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
@@ -16,6 +21,7 @@ const app = Fastify({
 });
 
 await app.register(cors, { origin: config.corsOrigin });
+await app.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
 
 await app.register(mediaRoutes);
 await app.register(assetRoutes);
@@ -23,6 +29,10 @@ await app.register(fileRoutes);
 await app.register(tagRoutes);
 await app.register(scanRoutes);
 await app.register(statsRoutes);
+await app.register(apiKeyRoutes);
+await app.register(externalRoutes);
+await app.register(ingestRoutes);
+await app.register(openapiRoutes);
 
 app.get("/api/health", async () => ({ ok: true }));
 

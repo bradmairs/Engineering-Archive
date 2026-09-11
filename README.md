@@ -44,6 +44,52 @@ General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
 extension.
 
+## Integrations
+
+The **Integrations** page in the app manages API keys for other services to
+talk to this archive. Every external call is authenticated with an
+`X-API-Key` header checked against a key created there; keys carry a `read`
+and/or `write` scope and can be revoked at any time. Full request examples
+(with your actual server URL and a placeholder for the key) are shown on
+that page once you're running the app — the summary below is just the shape
+of each integration.
+
+### SirisAI
+
+[SirisAI](https://github.com/bradmairs/SirisAI) discovers tools automatically
+from an OpenAPI spec, and only ever calls `GET` operations on them (it has no
+concept of a destructive/mutating auto-discovered tool). This archive exposes
+exactly that at `GET /api/openapi.json`, covering:
+
+- `GET /api/external/status` — media/file/asset counts and the last scan result
+- `GET /api/external/recent-media` — recently imported photos/videos, optionally filtered by asset
+- `GET /api/external/assets` and `GET /api/external/assets/{id}` — asset list/detail
+
+Create a **read**-scoped API key, then register this archive from SirisAI with
+`POST /siris/integrations`, passing `base_url` (this app's URL), `spec_url`
+(`<base_url>/api/openapi.json`), `auth_header_name: "X-API-Key"`, and
+`auth_header_value` set to the key.
+
+### APD project management app (GVW site visits)
+
+The [APD dashboard](https://github.com/bradmairs/APD-Project-Management-Dashboard)
+already extracts GPS/timestamp from EXIF on its `SiteVisitPhoto` uploads but,
+as of this writing, has no export mechanism yet — this archive exposes the
+**receiving** end so that export can call straight into it once it's built:
+
+`POST /api/external/site-visit-photos` (multipart, requires a **write**-scoped
+key) accepts a `file` plus form fields `projectName` (or an explicit
+`assetId`), `siteVisitId`, `latitude`/`longitude`/`takenAt` (used in place of
+whatever EXIF this app would otherwise extract), and `externalId` +
+`externalSource` — passing the same `externalId` again updates the existing
+item instead of creating a duplicate, so a retried webhook call is safe.
+
+`projectName` is matched against asset names using the exact same
+folder-name logic the scanner uses (see Auto-sorting above) — name an asset
+the same as the APD project and photos land on it automatically, with
+`needsReview` left `true` since it's a fuzzy match. Passing `assetId`
+explicitly instead skips matching entirely and clears `needsReview`.
+
 ## Running with Docker (production)
 
 The app is designed to run in Docker on a Linux server, reading your NAS
@@ -133,6 +179,7 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `ENABLE_GEOCODING`            | `true`                       | Reverse-geocode GPS coordinates via Nominatim           |
 | `GEOCODE_USER_AGENT`          | —                             | Required by Nominatim's usage policy — set a contact    |
 | `CORS_ORIGIN`                 | `*`                          | CORS origin allowed to call the API                     |
+| `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
 
 ## Suggested features to build next
 

@@ -5,6 +5,7 @@ import Assets from "./pages/Assets";
 import Dashboard from "./pages/Dashboard";
 import Files from "./pages/Files";
 import Gallery from "./pages/Gallery";
+import Integrations from "./pages/Integrations";
 import MediaDetail from "./pages/MediaDetail";
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/assets" element={<Assets />} />
           <Route path="/assets/:id" element={<AssetDetail />} />
           <Route path="/files" element={<Files />} />
+          <Route path="/integrations" element={<Integrations />} />
         </Routes>
       </main>
     </div>

@@ -5,6 +5,7 @@ const links = [
   { to: "/gallery", label: "Gallery" },
   { to: "/assets", label: "Assets" },
   { to: "/files", label: "Files" },
+  { to: "/integrations", label: "Integrations" },
 ];
 
 export default function NavBar() {

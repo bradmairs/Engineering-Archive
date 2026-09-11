@@ -13,6 +13,7 @@ services:
       ENABLE_GEOCODING: "true"
       GEOCODE_USER_AGENT: "${GEOCODE_USER_AGENT:-engineering-archive/0.1 (set-your-contact-email)}"
       CORS_ORIGIN: "*"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"
     volumes:
       - app_data:/data/app
       - ${MEDIA_HOST_PATH}:/data/media

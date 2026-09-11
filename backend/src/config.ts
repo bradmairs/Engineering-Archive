@@ -36,6 +36,12 @@ export const config = {
     process.env.GEOCODE_ENDPOINT ?? "https://nominatim.openstreetmap.org/reverse",
 
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
+
+  // LAN-reachable base URL of this app (through the frontend's nginx proxy,
+  // by default), used only in the generated OpenAPI spec's `servers` field
+  // and in documentation links. Cosmetic — external callers pass their own
+  // base_url when they register.
+  publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "http://localhost:8080",
 };
 
 export const PHOTO_EXTENSIONS = new Set([

@@ -1,4 +1,6 @@
 import type {
+  ApiKey,
+  ApiKeyCreated,
   Asset,
   AssetType,
   FileDocument,
@@ -93,5 +95,12 @@ export const api = {
       request<{ id: string }>("/scan", { method: "POST", body: JSON.stringify({ target }) }),
     recent: () => request<ScanRun[]>("/scan"),
     get: (id: string) => request<ScanRun>(`/scan/${id}`),
+  },
+
+  apiKeys: {
+    list: () => request<ApiKey[]>("/api-keys"),
+    create: (data: { label: string; scopes: ("read" | "write")[] }) =>
+      request<ApiKeyCreated>("/api-keys", { method: "POST", body: JSON.stringify(data) }),
+    revoke: (id: string) => request<void>(`/api-keys/${id}`, { method: "DELETE" }),
   },
 };
