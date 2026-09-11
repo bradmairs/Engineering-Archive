@@ -4,14 +4,41 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 
 const DEFAULT_ASSET_TYPES = [
-  { key: "pump-station", label: "Pump Station", color: "#2563eb" },
-  { key: "reservoir", label: "Reservoir", color: "#0891b2" },
-  { key: "treatment-plant", label: "Treatment Plant", color: "#7c3aed" },
-  { key: "pipeline", label: "Pipeline", color: "#ca8a04" },
-  { key: "valve-chamber", label: "Valve Chamber", color: "#dc2626" },
-  { key: "meter", label: "Meter", color: "#16a34a" },
-  { key: "manhole", label: "Manhole / Pit", color: "#78716c" },
-  { key: "bridge-culvert", label: "Bridge / Culvert", color: "#db2777" },
+  // Water supply / distribution (blue family)
+  { key: "water-treatment-plant", label: "Water Treatment Plant", color: "#1d4ed8" },
+  { key: "reservoir", label: "Reservoir / Storage Tank", color: "#0284c7" },
+  { key: "elevated-tank", label: "Water Tower / Elevated Tank", color: "#0ea5e9" },
+  { key: "pump-station-water", label: "Pump Station (Water)", color: "#2563eb" },
+  { key: "booster-station", label: "Booster Pump Station", color: "#3b82f6" },
+  { key: "bore-well", label: "Bore / Well", color: "#0369a1" },
+  { key: "intake-structure", label: "Intake Structure", color: "#0891b2" },
+  { key: "valve-chamber", label: "Valve Chamber", color: "#06b6d4" },
+  { key: "air-valve", label: "Air Valve", color: "#38bdf8" },
+  { key: "scour-valve", label: "Scour Valve / Washout", color: "#075985" },
+  { key: "fire-hydrant", label: "Fire Hydrant", color: "#dc2626" },
+  { key: "meter", label: "Water Meter", color: "#0e7490" },
+  { key: "backflow-device", label: "Backflow Prevention Device", color: "#155e75" },
+  { key: "dosing-station", label: "Chlorination / Dosing Station", color: "#0c4a6e" },
+
+  // Wastewater / sewer (amber/brown family)
+  { key: "wastewater-treatment-plant", label: "Wastewater Treatment Plant", color: "#92400e" },
+  { key: "pump-station-sewer", label: "Pump Station (Sewer)", color: "#b45309" },
+  { key: "manhole", label: "Manhole / Access Chamber", color: "#78350f" },
+  { key: "odor-control", label: "Odor Control Unit", color: "#a16207" },
+  { key: "screening-grit", label: "Screening / Grit Chamber", color: "#854d0e" },
+  { key: "sludge-facility", label: "Sludge Handling Facility", color: "#713f12" },
+
+  // Stormwater (teal/green family)
+  { key: "detention-basin", label: "Stormwater Detention Basin", color: "#0f766e" },
+  { key: "stormwater-outlet", label: "Stormwater Outlet / Headwall", color: "#0d9488" },
+  { key: "weir", label: "Weir", color: "#14b8a6" },
+  { key: "gpt", label: "Gross Pollutant Trap", color: "#059669" },
+
+  // General infrastructure (purple/gray family)
+  { key: "pipeline", label: "Pipeline / Main", color: "#64748b" },
+  { key: "bridge-culvert", label: "Bridge / Culvert", color: "#78716c" },
+  { key: "scada", label: "SCADA / Telemetry Site", color: "#7c3aed" },
+  { key: "generator", label: "Generator / Backup Power", color: "#6d28d9" },
 ];
 
 export default function Assets() {
@@ -152,17 +179,20 @@ export default function Assets() {
           </form>
         </div>
 
-        {!assetTypes?.length && (
-          <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm dark:border-slate-700">
-            <p className="mb-2 text-slate-500">No asset types defined yet.</p>
-            <button
-              onClick={() => seedTypes.mutate()}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-            >
-              Add common water utility types
-            </button>
-          </div>
-        )}
+        <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm dark:border-slate-700">
+          <p className="mb-2 text-slate-500">
+            {assetTypes?.length
+              ? "Missing a type? Re-running this only adds ones you don't already have."
+              : "No asset types defined yet."}
+          </p>
+          <button
+            onClick={() => seedTypes.mutate()}
+            disabled={seedTypes.isPending}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            Add water engineering asset types
+          </button>
+        </div>
       </div>
     </div>
   );

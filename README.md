@@ -13,7 +13,8 @@ station, reservoir, pipeline, etc.) and **asset type**.
   serves a REST API.
 - **Frontend** — React/TypeScript (Vite + Tailwind). Dashboard, gallery, a
   map of geotagged assets (Leaflet), a bulk review queue for newly-scanned
-  photos, duplicate-file detection, an asset browser and a file browser.
+  photos, duplicate-file detection, a global search box, an asset browser
+  and a file browser.
 - **Storage** — three separate volumes:
   - `MEDIA_ROOT` — your photos/videos (read from your NAS).
   - `FILES_ROOT` — general work files: drawings, reports, spreadsheets (read
@@ -47,6 +48,27 @@ hunting through the gallery.
 General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
 extension.
+
+### Search
+
+The search box in the top nav (`GET /api/search?q=`) looks across assets
+(name, description, address), media (filename, path, camera/lens, reverse-
+geocoded location, tags, and its asset's name), and files (filename, path,
+category, description, and its asset's name) in one query, grouped on a
+single results page.
+
+### Asset types
+
+The **Assets** page's "Add water engineering asset types" button seeds ~28
+types spanning water supply (treatment plants, reservoirs, elevated tanks,
+pump/booster stations, bores, valves, hydrants, meters, backflow devices,
+dosing stations), wastewater (WWTP, sewer pump stations, manholes, odor
+control, screening/grit, sludge handling), stormwater (detention basins,
+outlets, weirs, gross pollutant traps), and general infrastructure
+(pipelines, bridges/culverts, SCADA sites, backup generators). It's
+idempotent — safe to click again later, it only adds types you don't
+already have — so it's also how you pick up new ones added in a future
+update.
 
 ## Integrations
 
@@ -189,14 +211,15 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 
 Roughly in order of value for a one-person/small-team engineering archive:
 
-- **Full-text/EXIF search** — search by camera model, lens, or any raw EXIF
-  field, not just filename.
+- **Deeper search** — the search box covers filenames, tags, camera/lens,
+  and asset name/description today; extend it to any raw EXIF field and to
+  ranking/highlighting matches.
 - **Duplicate cleanup actions** — the Duplicates page currently only
   reports groups; add a "delete this copy" action once there's a safe,
   confirmed way to also remove the underlying file from the NAS volume.
-- **Map clustering + media pins** — the Map page currently plots assets
-  only; add marker clustering and optionally plot individual geotagged
-  photos too once an archive has more than a handful of assets.
+- **Map marker clustering** — the Map page already plots both assets and
+  individual geotagged media; add clustering once an archive has enough
+  pins that they start overlapping.
 - **Drawing/document versioning** — track revisions of the same drawing
   (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
   files.

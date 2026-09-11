@@ -10,6 +10,7 @@ import ingestRoutes from "./routes/ingest.js";
 import mediaRoutes from "./routes/media.js";
 import openapiRoutes from "./routes/openapi.js";
 import scanRoutes from "./routes/scan.js";
+import searchRoutes from "./routes/search.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
 import { startScan } from "./services/scanner.js";
@@ -33,6 +34,7 @@ await app.register(apiKeyRoutes);
 await app.register(externalRoutes);
 await app.register(ingestRoutes);
 await app.register(openapiRoutes);
+await app.register(searchRoutes);
 
 app.get("/api/health", async () => ({ ok: true }));
 
