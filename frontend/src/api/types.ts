@@ -56,6 +56,19 @@ export interface MediaItem {
   tags: { tag: Tag }[];
 }
 
+export interface MediaGeoItem {
+  id: string;
+  fileName: string;
+  kind: MediaKind;
+  gpsLat: number;
+  gpsLon: number;
+  capturedAt: string | null;
+  locationName: string | null;
+  thumbnailPath: string | null;
+  assetId: string | null;
+  asset: { id: string; name: string } | null;
+}
+
 export interface DuplicateGroup {
   checksum: string;
   count: number;

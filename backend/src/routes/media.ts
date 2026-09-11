@@ -55,6 +55,31 @@ export default async function mediaRoutes(app: FastifyInstance) {
     return { items, total, page, pageSize };
   });
 
+  /** Lightweight feed of geotagged media for the map view — one marker per photo/video. */
+  app.get<{ Querystring: { assetId?: string } }>("/api/media/geo", async (req) => {
+    const items = await prisma.mediaItem.findMany({
+      where: {
+        gpsLat: { not: null },
+        gpsLon: { not: null },
+        ...(req.query.assetId ? { assetId: req.query.assetId } : {}),
+      },
+      orderBy: { capturedAt: "desc" },
+      select: {
+        id: true,
+        fileName: true,
+        kind: true,
+        gpsLat: true,
+        gpsLon: true,
+        capturedAt: true,
+        locationName: true,
+        thumbnailPath: true,
+        assetId: true,
+        asset: { select: { id: true, name: true } },
+      },
+    });
+    return { items };
+  });
+
   app.get("/api/media/duplicates", async () => {
     const groups = await prisma.mediaItem.groupBy({
       by: ["checksum"],

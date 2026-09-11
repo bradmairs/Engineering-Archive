@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { formatDate } from "../lib/format";
 
 // Leaflet's default marker icon URLs assume a classic asset pipeline and
 // break under Vite's bundling unless re-pointed at the bundled images.
@@ -16,6 +17,16 @@ L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
   iconUrl: markerIcon,
   shadowUrl: markerShadow,
+});
+
+// Small teal dot for individual geotagged photos/videos, kept visually
+// distinct from the default pin used for asset (site) locations.
+const photoIcon = L.divIcon({
+  className: "",
+  html: '<span style="display:block;width:14px;height:14px;border-radius:9999px;background:#0d9488;border:2px solid white;box-shadow:0 0 2px rgba(0,0,0,0.5);"></span>',
+  iconSize: [14, 14],
+  iconAnchor: [7, 7],
+  popupAnchor: [0, -7],
 });
 
 function FitBounds({ positions }: { positions: [number, number][] }) {
@@ -33,19 +44,32 @@ function FitBounds({ positions }: { positions: [number, number][] }) {
 }
 
 export default function MapView() {
-  const { data: assets, isLoading } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
+  const { data: assets, isLoading: assetsLoading } = useQuery({
+    queryKey: ["assets"],
+    queryFn: () => api.assets.list(),
+  });
+  const { data: geoMedia, isLoading: mediaLoading } = useQuery({
+    queryKey: ["media", "geo"],
+    queryFn: () => api.media.geo(),
+  });
 
-  const located = (assets ?? []).filter((a) => a.lat !== null && a.lon !== null);
-  const positions: [number, number][] = located.map((a) => [a.lat!, a.lon!]);
+  const locatedAssets = (assets ?? []).filter((a) => a.lat !== null && a.lon !== null);
+  const locatedMedia = geoMedia?.items ?? [];
+  const positions: [number, number][] = [
+    ...locatedAssets.map((a): [number, number] => [a.lat!, a.lon!]),
+    ...locatedMedia.map((m): [number, number] => [m.gpsLat, m.gpsLon]),
+  ];
+  const isLoading = assetsLoading || mediaLoading;
 
   return (
     <div>
       <h1 className="mb-4 text-xl font-semibold">Map</h1>
       {isLoading ? (
         <p className="text-slate-500">Loading…</p>
-      ) : located.length === 0 ? (
+      ) : positions.length === 0 ? (
         <p className="text-slate-500">
-          No assets have a location set yet. Add a latitude/longitude on an asset to see it here.
+          Nothing to show yet. Add a latitude/longitude on an asset, or scan in some geotagged photos, to see them
+          here.
         </p>
       ) : (
         <div className="h-[70vh] overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
@@ -55,7 +79,7 @@ export default function MapView() {
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             <FitBounds positions={positions} />
-            {located.map((a) => (
+            {locatedAssets.map((a) => (
               <Marker key={a.id} position={[a.lat!, a.lon!]}>
                 <Popup>
                   <div className="text-sm">
@@ -66,6 +90,30 @@ export default function MapView() {
                     </div>
                     <Link to={`/assets/${a.id}`} className="text-xs text-brand-600 hover:underline">
                       View asset →
+                    </Link>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+            {locatedMedia.map((m) => (
+              <Marker key={m.id} position={[m.gpsLat, m.gpsLon]} icon={photoIcon}>
+                <Popup>
+                  <div className="text-sm">
+                    {m.kind === "PHOTO" && (
+                      <img
+                        src={api.media.thumbnailUrl(m.id)}
+                        alt={m.fileName}
+                        className="mb-2 h-24 w-32 rounded object-cover"
+                      />
+                    )}
+                    <div className="font-medium">{m.fileName}</div>
+                    <div className="text-xs text-slate-500">
+                      {formatDate(m.capturedAt)}
+                      {m.locationName ? ` · ${m.locationName}` : ""}
+                    </div>
+                    {m.asset && <div className="text-xs text-slate-500">{m.asset.name}</div>}
+                    <Link to={`/media/${m.id}`} className="text-xs text-brand-600 hover:underline">
+                      View {m.kind === "PHOTO" ? "photo" : "video"} →
                     </Link>
                   </div>
                 </Popup>

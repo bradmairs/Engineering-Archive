@@ -5,6 +5,7 @@ import type {
   AssetType,
   DuplicatesResponse,
   FileDocument,
+  MediaGeoItem,
   MediaItem,
   Paginated,
   ScanRun,
@@ -56,6 +57,8 @@ export const api = {
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
     originalUrl: (id: string) => `${BASE}/media/${id}/original`,
     duplicates: () => request<DuplicatesResponse>("/media/duplicates"),
+    geo: (params: { assetId?: string } = {}) =>
+      request<{ items: MediaGeoItem[] }>(`/media/geo${qs(params)}`),
   },
 
   assets: {
