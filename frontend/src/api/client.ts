@@ -3,6 +3,7 @@ import type {
   ApiKeyCreated,
   Asset,
   AssetType,
+  DuplicatesResponse,
   FileDocument,
   MediaItem,
   Paginated,
@@ -54,6 +55,7 @@ export const api = {
       request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
     originalUrl: (id: string) => `${BASE}/media/${id}/original`,
+    duplicates: () => request<DuplicatesResponse>("/media/duplicates"),
   },
 
   assets: {

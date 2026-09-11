@@ -29,6 +29,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     if (assetId) where.assetId = assetId;
     if (unassigned === "true") where.assetId = null;
     if (needsReview === "true") where.needsReview = true;
+    else if (needsReview === "false") where.needsReview = false;
     if (kind) where.kind = kind;
     if (assetTypeId) where.asset = { assetTypeId };
     if (tag) where.tags = { some: { tag: { name: tag } } };
@@ -52,6 +53,47 @@ export default async function mediaRoutes(app: FastifyInstance) {
     ]);
 
     return { items, total, page, pageSize };
+  });
+
+  app.get("/api/media/duplicates", async () => {
+    const groups = await prisma.mediaItem.groupBy({
+      by: ["checksum"],
+      where: { checksum: { not: null } },
+      _count: { checksum: true },
+      having: { checksum: { _count: { gt: 1 } } },
+    });
+
+    const checksums = groups.map((g) => g.checksum).filter((c): c is string => !!c);
+    if (!checksums.length) {
+      return { groups: [], totalDuplicateFiles: 0, wastedBytes: 0 };
+    }
+
+    const items = await prisma.mediaItem.findMany({
+      where: { checksum: { in: checksums } },
+      orderBy: [{ checksum: "asc" }, { importedAt: "asc" }],
+      include: { asset: { select: { id: true, name: true } } },
+    });
+
+    const byChecksum = new Map<string, typeof items>();
+    for (const item of items) {
+      const list = byChecksum.get(item.checksum!) ?? [];
+      list.push(item);
+      byChecksum.set(item.checksum!, list);
+    }
+
+    let wastedBytes = 0;
+    let totalDuplicateFiles = 0;
+    const resultGroups = [...byChecksum.entries()]
+      .map(([checksum, groupItems]) => {
+        // The oldest import is treated as the "original"; every later copy
+        // sharing the same checksum counts toward wasted space.
+        wastedBytes += groupItems.slice(1).reduce((sum, i) => sum + i.fileSize, 0);
+        totalDuplicateFiles += groupItems.length;
+        return { checksum, count: groupItems.length, items: groupItems };
+      })
+      .sort((a, b) => b.count - a.count);
+
+    return { groups: resultGroups, totalDuplicateFiles, wastedBytes };
   });
 
   app.get<{ Params: { id: string } }>("/api/media/:id", async (req, reply) => {

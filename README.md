@@ -11,8 +11,9 @@ station, reservoir, pipeline, etc.) and **asset type**.
 - **Backend** — Node.js/TypeScript (Fastify + Prisma/SQLite). Walks the
   media and files volumes, extracts metadata, generates thumbnails, and
   serves a REST API.
-- **Frontend** — React/TypeScript (Vite + Tailwind). Dashboard, gallery,
-  asset browser and file browser.
+- **Frontend** — React/TypeScript (Vite + Tailwind). Dashboard, gallery, a
+  map of geotagged assets (Leaflet), a bulk review queue for newly-scanned
+  photos, duplicate-file detection, an asset browser and a file browser.
 - **Storage** — three separate volumes:
   - `MEDIA_ROOT` — your photos/videos (read from your NAS).
   - `FILES_ROOT` — general work files: drawings, reports, spreadsheets (read
@@ -38,7 +39,10 @@ same name as the folder you already keep its photos in (e.g. a folder
 do the sorting for geotagged phone/drone photos.
 
 Auto-matched items are flagged `needsReview` until you confirm or reassign
-them in the UI, so nothing gets silently mis-filed.
+them in the UI, so nothing gets silently mis-filed. The **Review** page
+steps through everything that needs review one at a time (asset dropdown
+pre-filled with the auto-match, confirm with Enter, skip with →) instead of
+hunting through the gallery.
 
 General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
@@ -185,15 +189,14 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 
 Roughly in order of value for a one-person/small-team engineering archive:
 
-- **Map view** — plot assets and geotagged photos on a real map (Leaflet +
-  OpenStreetMap tiles) instead of just a link out to OSM.
-- **Bulk review queue** — a fast "swipe through unreviewed/unassigned
-  photos" screen instead of clicking into each one from the gallery.
-- **Duplicate detection** — checksums are already captured; surface exact
-  duplicates (same sha1, different path) so re-imported card dumps don't
-  bloat the archive.
 - **Full-text/EXIF search** — search by camera model, lens, or any raw EXIF
   field, not just filename.
+- **Duplicate cleanup actions** — the Duplicates page currently only
+  reports groups; add a "delete this copy" action once there's a safe,
+  confirmed way to also remove the underlying file from the NAS volume.
+- **Map clustering + media pins** — the Map page currently plots assets
+  only; add marker clustering and optionally plot individual geotagged
+  photos too once an archive has more than a handful of assets.
 - **Drawing/document versioning** — track revisions of the same drawing
   (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
   files.

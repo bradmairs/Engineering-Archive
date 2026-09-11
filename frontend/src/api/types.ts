@@ -56,6 +56,18 @@ export interface MediaItem {
   tags: { tag: Tag }[];
 }
 
+export interface DuplicateGroup {
+  checksum: string;
+  count: number;
+  items: MediaItem[];
+}
+
+export interface DuplicatesResponse {
+  groups: DuplicateGroup[];
+  totalDuplicateFiles: number;
+  wastedBytes: number;
+}
+
 export interface FileDocument {
   id: string;
   relPath: string;
