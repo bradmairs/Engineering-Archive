@@ -17,10 +17,11 @@ import type {
 const BASE = "/api";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
+  // Fastify's JSON body parser rejects a request declaring
+  // Content-Type: application/json with an empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
+  // — only set it when there's actually a body to send.
+  const headers = init?.body !== undefined ? { "Content-Type": "application/json", ...init.headers } : init?.headers;
+  const res = await fetch(`${BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`${res.status} ${res.statusText}: ${body}`);
