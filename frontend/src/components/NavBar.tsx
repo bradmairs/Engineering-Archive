@@ -46,7 +46,7 @@ export default function NavBar() {
             </NavLink>
           ))}
         </nav>
-        <form onSubmit={submitSearch} className="ml-auto">
+        <form onSubmit={submitSearch} className="ml-auto flex gap-1">
           <input
             type="search"
             value={query}
@@ -54,6 +54,12 @@ export default function NavBar() {
             placeholder="Search assets, photos, files…"
             className="w-56 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
+          <button
+            type="submit"
+            className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Search
+          </button>
         </form>
       </div>
     </header>

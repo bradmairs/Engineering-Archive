@@ -29,6 +29,11 @@ export default async function searchRoutes(app: FastifyInstance) {
             { address: { contains: q } },
             { asset: { name: { contains: q } } },
             { tags: { some: { tag: { name: { contains: q } } } } },
+            // Falls back to a substring match over the full raw EXIF/IPTC/XMP
+            // blob so camera settings and other fields not broken out into
+            // their own columns (aperture, ISO, GPS processing method, etc.)
+            // are still searchable.
+            { rawMetadata: { contains: q } },
           ],
         },
         include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },

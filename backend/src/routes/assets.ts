@@ -1,5 +1,38 @@
+import archiver from "archiver";
 import type { FastifyInstance } from "fastify";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { config } from "../config.js";
 import { prisma } from "../db.js";
+
+async function exists(absPath: string): Promise<boolean> {
+  return fs
+    .access(absPath)
+    .then(() => true)
+    .catch(() => false);
+}
+
+function sanitizeAssetName(name: string): string {
+  return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "asset";
+}
+
+/** Appends a numeric suffix to keep zip entry names unique within a folder. */
+function uniqueEntryName(used: Set<string>, fileName: string): string {
+  if (!used.has(fileName)) {
+    used.add(fileName);
+    return fileName;
+  }
+  const ext = path.extname(fileName);
+  const base = fileName.slice(0, fileName.length - ext.length);
+  let n = 2;
+  let candidate = `${base} (${n})${ext}`;
+  while (used.has(candidate)) {
+    n++;
+    candidate = `${base} (${n})${ext}`;
+  }
+  used.add(candidate);
+  return candidate;
+}
 
 interface AssetBody {
   name: string;
@@ -55,6 +88,42 @@ export default async function assetRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
+  /** Streams every original media file and file document for an asset as a single zip. */
+  app.get<{ Params: { id: string } }>("/api/assets/:id/export", async (req, reply) => {
+    const asset = await prisma.asset.findUnique({
+      where: { id: req.params.id },
+      include: { mediaItems: true, fileDocuments: true },
+    });
+    if (!asset) return reply.code(404).send({ error: "not found" });
+
+    const zipName = `${sanitizeAssetName(asset.name)}.zip`;
+    reply.header("Content-Type", "application/zip");
+    reply.header("Content-Disposition", `attachment; filename="${zipName}"`);
+
+    const archive = archiver("zip", { zlib: { level: 9 } });
+    archive.on("warning", (err) => req.log.warn(err));
+    archive.on("error", (err) => req.log.error(err));
+    reply.send(archive);
+
+    // Skip anything missing on disk (moved/deleted since the last scan)
+    // rather than letting one bad entry abort the whole archive stream.
+    const usedMediaNames = new Set<string>();
+    for (const item of asset.mediaItems) {
+      const abs = path.join(config.mediaRoot, item.relPath);
+      if (await exists(abs)) {
+        archive.file(abs, { name: `media/${uniqueEntryName(usedMediaNames, item.fileName)}` });
+      }
+    }
+    const usedFileNames = new Set<string>();
+    for (const doc of asset.fileDocuments) {
+      const abs = path.join(config.filesRoot, doc.relPath);
+      if (await exists(abs)) {
+        archive.file(abs, { name: `files/${uniqueEntryName(usedFileNames, doc.fileName)}` });
+      }
+    }
+    await archive.finalize();
+  });
+
   app.get("/api/asset-types", async () => prisma.assetType.findMany({ orderBy: { label: "asc" } }));
 
   app.post<{ Body: { key: string; label: string; icon?: string; color?: string } }>(
@@ -77,7 +146,11 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string } }>("/api/asset-types/:id", async (req, reply) => {
     const existing = await prisma.assetType.findUnique({ where: { id: req.params.id } });
     if (!existing) return reply.code(404).send({ error: "not found" });
+    // The Asset.assetTypeId FK is ON DELETE SET NULL, so deleting a type in
+    // use silently clears it on every asset that had it — report the count
+    // so the caller can warn before that happens instead of finding out after.
+    const unassignedCount = await prisma.asset.count({ where: { assetTypeId: req.params.id } });
     await prisma.assetType.delete({ where: { id: req.params.id } });
-    return reply.code(204).send();
+    return { unassignedCount };
   });
 }

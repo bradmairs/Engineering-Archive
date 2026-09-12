@@ -1,4 +1,5 @@
 import { createReadStream } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
@@ -176,5 +177,23 @@ export default async function mediaRoutes(app: FastifyInstance) {
     reply.header("Content-Type", mimeForExt(path.extname(item.relPath)));
     reply.header("Content-Disposition", `inline; filename="${item.fileName}"`);
     return reply.send(createReadStream(abs));
+  });
+
+  /**
+   * Deletes a media item's database record and its underlying original file
+   * (and thumbnail, if generated) from disk. Used from the Duplicates page
+   * to remove redundant copies — the file removal is best-effort so a
+   * missing/already-deleted file on the NAS doesn't block clearing the row.
+   */
+  app.delete<{ Params: { id: string } }>("/api/media/:id", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+
+    await fs.unlink(path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
+    if (item.thumbnailPath) {
+      await fs.unlink(path.join(config.thumbnailDir, item.thumbnailPath)).catch(() => undefined);
+    }
+    await prisma.mediaItem.delete({ where: { id: item.id } });
+    return reply.code(204).send();
   });
 }

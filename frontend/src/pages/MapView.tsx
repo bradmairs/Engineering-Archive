@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import MarkerClusterGroup from "react-leaflet-cluster";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { formatDate } from "../lib/format";
@@ -95,30 +98,32 @@ export default function MapView() {
                 </Popup>
               </Marker>
             ))}
-            {locatedMedia.map((m) => (
-              <Marker key={m.id} position={[m.gpsLat, m.gpsLon]} icon={photoIcon}>
-                <Popup>
-                  <div className="text-sm">
-                    {m.kind === "PHOTO" && (
-                      <img
-                        src={api.media.thumbnailUrl(m.id)}
-                        alt={m.fileName}
-                        className="mb-2 h-24 w-32 rounded object-cover"
-                      />
-                    )}
-                    <div className="font-medium">{m.fileName}</div>
-                    <div className="text-xs text-slate-500">
-                      {formatDate(m.capturedAt)}
-                      {m.locationName ? ` · ${m.locationName}` : ""}
+            <MarkerClusterGroup chunkedLoading maxClusterRadius={50}>
+              {locatedMedia.map((m) => (
+                <Marker key={m.id} position={[m.gpsLat, m.gpsLon]} icon={photoIcon}>
+                  <Popup>
+                    <div className="text-sm">
+                      {m.kind === "PHOTO" && (
+                        <img
+                          src={api.media.thumbnailUrl(m.id)}
+                          alt={m.fileName}
+                          className="mb-2 h-24 w-32 rounded object-cover"
+                        />
+                      )}
+                      <div className="font-medium">{m.fileName}</div>
+                      <div className="text-xs text-slate-500">
+                        {formatDate(m.capturedAt)}
+                        {m.locationName ? ` · ${m.locationName}` : ""}
+                      </div>
+                      {m.asset && <div className="text-xs text-slate-500">{m.asset.name}</div>}
+                      <Link to={`/media/${m.id}`} className="text-xs text-brand-600 hover:underline">
+                        View {m.kind === "PHOTO" ? "photo" : "video"} →
+                      </Link>
                     </div>
-                    {m.asset && <div className="text-xs text-slate-500">{m.asset.name}</div>}
-                    <Link to={`/media/${m.id}`} className="text-xs text-brand-600 hover:underline">
-                      View {m.kind === "PHOTO" ? "photo" : "video"} →
-                    </Link>
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
+                  </Popup>
+                </Marker>
+              ))}
+            </MarkerClusterGroup>
           </MapContainer>
         </div>
       )}

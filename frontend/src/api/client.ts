@@ -61,6 +61,7 @@ export const api = {
     duplicates: () => request<DuplicatesResponse>("/media/duplicates"),
     geo: (params: { assetId?: string } = {}) =>
       request<{ items: MediaGeoItem[] }>(`/media/geo${qs(params)}`),
+    remove: (id: string) => request<void>(`/media/${id}`, { method: "DELETE" }),
   },
 
   assets: {
@@ -71,12 +72,16 @@ export const api = {
     update: (id: string, data: Partial<Asset>) =>
       request<Asset>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<void>(`/assets/${id}`, { method: "DELETE" }),
+    exportUrl: (id: string) => `${BASE}/assets/${id}/export`,
   },
 
   assetTypes: {
     list: () => request<AssetType[]>("/asset-types"),
     create: (data: { key: string; label: string; icon?: string; color?: string }) =>
       request<AssetType>("/asset-types", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: string, data: Partial<{ key: string; label: string; icon: string; color: string }>) =>
+      request<AssetType>(`/asset-types/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    remove: (id: string) => request<{ unassignedCount: number }>(`/asset-types/${id}`, { method: "DELETE" }),
   },
 
   files: {

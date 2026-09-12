@@ -44,6 +44,14 @@ export default function AssetDetail() {
             </a>
           )}
         </div>
+        {((media?.total ?? 0) > 0 || (files?.total ?? 0) > 0) && (
+          <a
+            href={api.assets.exportUrl(asset.id)}
+            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            Download all as zip
+          </a>
+        )}
       </div>
 
       <section className="mb-8">

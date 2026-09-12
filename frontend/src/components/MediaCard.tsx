@@ -32,6 +32,14 @@ export default function MediaCard({ item }: { item: MediaItem }) {
             Review
           </span>
         )}
+        {item.gpsLat !== null && item.gpsLon !== null && (
+          <span
+            className="absolute bottom-1 left-1 rounded bg-teal-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white"
+            title="Geotagged — shown on the Map"
+          >
+            GPS
+          </span>
+        )}
       </div>
       <div className="p-2">
         <div className="truncate text-xs font-medium">{item.fileName}</div>

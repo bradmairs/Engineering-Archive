@@ -72,6 +72,22 @@ export default function Assets() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["asset-types"] }),
   });
 
+  const renameType = useMutation({
+    mutationFn: (vars: { id: string; label: string }) => api.assetTypes.update(vars.id, { label: vars.label }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["asset-types"] }),
+  });
+
+  const removeType = useMutation({
+    mutationFn: (id: string) => api.assetTypes.remove(id),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["asset-types"] });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      if (result.unassignedCount > 0) {
+        window.alert(`Removed. ${result.unassignedCount} asset(s) no longer have a type set.`);
+      }
+    },
+  });
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div>
@@ -193,6 +209,48 @@ export default function Assets() {
             Add water engineering asset types
           </button>
         </div>
+
+        {!!assetTypes?.length && (
+          <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+            <h2 className="mb-3 text-sm font-semibold">Manage types</h2>
+            <ul className="space-y-1">
+              {assetTypes.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-2 truncate">
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: t.color ?? "#64748b" }}
+                    />
+                    <span className="truncate">{t.label}</span>
+                  </span>
+                  <span className="flex shrink-0 gap-2">
+                    <button
+                      onClick={() => {
+                        const label = window.prompt("Rename asset type", t.label);
+                        if (label && label.trim() && label.trim() !== t.label) {
+                          renameType.mutate({ id: t.id, label: label.trim() });
+                        }
+                      }}
+                      className="text-xs text-brand-600 hover:underline"
+                    >
+                      Rename
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Delete asset type "${t.label}"? Assets using it will become untyped.`)) {
+                          removeType.mutate(t.id);
+                        }
+                      }}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

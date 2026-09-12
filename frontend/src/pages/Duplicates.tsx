@@ -1,10 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { formatBytes, formatDate } from "../lib/format";
 
 export default function Duplicates() {
+  const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["duplicates"], queryFn: api.media.duplicates });
+
+  const removeItem = useMutation({
+    mutationFn: (id: string) => api.media.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["duplicates"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -49,36 +58,55 @@ export default function Duplicates() {
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                   {group.items.map((item, i) => (
-                    <Link
+                    <div
                       key={item.id}
-                      to={`/media/${item.id}`}
                       className="group block overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
                     >
-                      <div className="relative aspect-square bg-slate-100 dark:bg-slate-800">
-                        {item.thumbnailPath ? (
-                          <img
-                            src={api.media.thumbnailUrl(item.id)}
-                            alt={item.fileName}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                            No preview
-                          </div>
-                        )}
-                        {i === 0 && (
-                          <span className="absolute left-1 top-1 rounded bg-green-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                            First import
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-2">
-                        <div className="truncate text-xs font-medium">{item.fileName}</div>
-                        <div className="truncate text-[11px] text-slate-500">{item.relPath}</div>
-                        <div className="text-[11px] text-slate-500">{formatDate(item.importedAt)}</div>
-                      </div>
-                    </Link>
+                      <Link to={`/media/${item.id}`}>
+                        <div className="relative aspect-square bg-slate-100 dark:bg-slate-800">
+                          {item.thumbnailPath ? (
+                            <img
+                              src={api.media.thumbnailUrl(item.id)}
+                              alt={item.fileName}
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                              No preview
+                            </div>
+                          )}
+                          {i === 0 && (
+                            <span className="absolute left-1 top-1 rounded bg-green-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                              First import
+                            </span>
+                          )}
+                          {item.gpsLat !== null && item.gpsLon !== null && (
+                            <span className="absolute bottom-1 left-1 rounded bg-teal-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                              GPS
+                            </span>
+                          )}
+                        </div>
+                        <div className="p-2">
+                          <div className="truncate text-xs font-medium">{item.fileName}</div>
+                          <div className="truncate text-[11px] text-slate-500">{item.relPath}</div>
+                          <div className="text-[11px] text-slate-500">{formatDate(item.importedAt)}</div>
+                        </div>
+                      </Link>
+                      {i > 0 && (
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Delete this copy (${item.fileName}) from the archive and the NAS?`)) {
+                              removeItem.mutate(item.id);
+                            }
+                          }}
+                          disabled={removeItem.isPending}
+                          className="w-full border-t border-slate-100 px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-800 dark:hover:bg-red-950/30"
+                        >
+                          Delete this copy
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
