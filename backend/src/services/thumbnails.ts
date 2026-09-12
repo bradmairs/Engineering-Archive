@@ -30,12 +30,22 @@ export async function generatePhotoThumbnail(
   }
 }
 
+/**
+ * @param durationSec The video's duration if already known (e.g. from
+ * ffprobe metadata extraction), so the seek point can stay within it —
+ * seeking to a fixed 1s into a clip shorter than that produces zero frames.
+ * ffmpeg reports exit code 0 even then, so success is only trusted once the
+ * output file is confirmed to actually exist with real content.
+ */
 export function generateVideoThumbnail(
   sourcePath: string,
   relPath: string,
+  durationSec?: number,
 ): Promise<string | null> {
   const outRel = relPath.replace(/\.[^.]+$/, ".jpg");
   const outAbs = path.join(config.thumbnailDir, outRel);
+  const seekSeconds =
+    durationSec !== undefined && durationSec > 0 ? Math.min(1, durationSec / 2) : 1;
 
   return new Promise(async (resolve) => {
     try {
@@ -48,7 +58,7 @@ export function generateVideoThumbnail(
     const proc = spawn("ffmpeg", [
       "-y",
       "-ss",
-      "00:00:01",
+      seekSeconds.toFixed(3),
       "-i",
       sourcePath,
       "-frames:v",
@@ -60,11 +70,14 @@ export function generateVideoThumbnail(
 
     proc.on("error", () => resolve(null)); // ffmpeg not installed
     proc.on("close", async (code) => {
-      if (code === 0) {
-        resolve(outRel);
-      } else {
+      if (code !== 0) {
         resolve(null);
+        return;
       }
+      // ffmpeg can exit 0 with zero frames encoded (e.g. seek point landed
+      // past the last frame) — confirm the file actually has content.
+      const size = await fs.stat(outAbs).then((s) => s.size, () => 0);
+      resolve(size > 0 ? outRel : null);
     });
   });
 }
