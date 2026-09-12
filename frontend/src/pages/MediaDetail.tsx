@@ -56,7 +56,13 @@ export default function MediaDetail() {
           {item.kind === "PHOTO" ? (
             <img src={api.media.originalUrl(item.id)} alt={item.fileName} className="mx-auto max-h-[75vh]" />
           ) : (
-            <video src={api.media.originalUrl(item.id)} controls className="mx-auto max-h-[75vh] w-full" />
+            <video
+              src={api.media.originalUrl(item.id)}
+              poster={item.thumbnailPath ? api.media.thumbnailUrl(item.id) : undefined}
+              controls
+              preload="metadata"
+              className="mx-auto max-h-[75vh] w-full"
+            />
           )}
         </div>
 

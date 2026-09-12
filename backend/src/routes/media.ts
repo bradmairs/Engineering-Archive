@@ -225,8 +225,37 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send();
     const abs = path.join(config.mediaRoot, item.relPath);
-    reply.header("Content-Type", mimeForExt(path.extname(item.relPath)));
+    const ext = path.extname(item.relPath).toLowerCase();
+
+    // Chrome/Firefox refuse to play <video> sources served as
+    // "video/quicktime" even when the underlying codec (almost always
+    // H.264 for iPhone footage) is otherwise fully compatible — .mov and
+    // .mp4 are both just the ISO base media container, so relabeling is
+    // enough to unblock playback everywhere except genuinely HEVC-encoded
+    // clips, which only Safari decodes either way.
+    reply.header("Content-Type", ext === ".mov" ? "video/mp4" : mimeForExt(ext));
     reply.header("Content-Disposition", `inline; filename="${item.fileName}"`);
+    reply.header("Accept-Ranges", "bytes");
+
+    // Video/audio playback needs byte-range support to seek — without it
+    // the browser can only play from the start and, for a multi-hundred-MB
+    // file, may not visibly start playing at all until fully downloaded.
+    const range = req.headers.range;
+    const rangeMatch = typeof range === "string" ? /^bytes=(\d+)-(\d*)$/.exec(range) : null;
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1]);
+      const end = rangeMatch[2] ? Number(rangeMatch[2]) : item.fileSize - 1;
+      if (start > end || end >= item.fileSize) {
+        reply.code(416).header("Content-Range", `bytes */${item.fileSize}`);
+        return reply.send();
+      }
+      reply.code(206);
+      reply.header("Content-Range", `bytes ${start}-${end}/${item.fileSize}`);
+      reply.header("Content-Length", String(end - start + 1));
+      return reply.send(createReadStream(abs, { start, end }));
+    }
+
+    reply.header("Content-Length", String(item.fileSize));
     return reply.send(createReadStream(abs));
   });
 
