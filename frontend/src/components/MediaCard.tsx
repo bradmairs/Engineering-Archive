@@ -40,6 +40,14 @@ export default function MediaCard({ item }: { item: MediaItem }) {
             GPS
           </span>
         )}
+        {item.aiDescription && (
+          <span
+            className="absolute right-1 top-1 rounded bg-violet-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white"
+            title={item.aiDescription}
+          >
+            AI
+          </span>
+        )}
       </div>
       <div className="p-2">
         <div className="truncate text-xs font-medium">{item.fileName}</div>

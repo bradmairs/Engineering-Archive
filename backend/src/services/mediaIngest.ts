@@ -1,10 +1,59 @@
 import path from "node:path";
+import { analyzeMediaItem } from "./aiAnalysis.js";
+import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { resolveAsset } from "./assetMatch.js";
 import { sha1File } from "./checksum.js";
 import { reverseGeocode } from "./geocode.js";
 import { extractPhotoMetadata, extractVideoMetadata } from "./metadata.js";
 import { generatePhotoThumbnail, generateVideoThumbnail } from "./thumbnails.js";
+
+/**
+ * Runs local vision-model analysis for a media item (see aiAnalysis.ts) and
+ * persists the result. Best-effort: any failure (Ollama unreachable, model
+ * missing, bad response) is swallowed so it never breaks ingestion — the
+ * item just stays un-analyzed until a later scan retries it.
+ */
+export async function runAiAnalysis(item: {
+  id: string;
+  kind: string;
+  relPath: string;
+  thumbnailPath: string | null;
+  capturedAt: Date | null;
+  assetId: string | null;
+  asset: { name: string } | null;
+}) {
+  if (!config.aiVisionEnabled || item.kind !== "PHOTO") return;
+  try {
+    const imagePath = item.thumbnailPath
+      ? path.join(config.thumbnailDir, item.thumbnailPath)
+      : path.join(config.mediaRoot, item.relPath);
+
+    const candidates = item.assetId
+      ? []
+      : await prisma.asset.findMany({ select: { id: true, name: true, description: true } });
+
+    const result = await analyzeMediaItem(
+      imagePath,
+      path.extname(item.relPath),
+      item.capturedAt,
+      item.asset?.name ?? null,
+      candidates,
+    );
+
+    await prisma.mediaItem.update({
+      where: { id: item.id },
+      data: {
+        aiDescription: result.description,
+        aiSuggestedName: result.suggestedName,
+        aiSuggestedAssetId: result.suggestedAssetId,
+        aiAnalyzedAt: new Date(),
+      },
+    });
+  } catch {
+    // Leave aiAnalyzedAt null so a later scan retries this item.
+  }
+}
 
 export interface IngestMediaFileOptions {
   absPath: string;
@@ -111,11 +160,19 @@ export async function ingestMediaFile(opts: IngestMediaFileOptions) {
         })
       : await prisma.mediaItem.findUnique({ where: { relPath: opts.relPath } });
 
-  if (existing) {
-    return prisma.mediaItem.update({ where: { id: existing.id }, data, include: { asset: true } });
+  const saved = existing
+    ? await prisma.mediaItem.update({ where: { id: existing.id }, data, include: { asset: true } })
+    : await prisma.mediaItem.create({ data: { relPath: opts.relPath, ...data }, include: { asset: true } });
+
+  // Awaited (not fire-and-forget) so calls stay sequential — Ollama only
+  // runs one inference at a time per model anyway, and the scanner already
+  // processes files one by one in the background, so this just adds a
+  // fraction of a second per new photo rather than a burst of concurrent
+  // requests. Runs only for items not yet analyzed.
+  if (!saved.aiAnalyzedAt) {
+    await runAiAnalysis(saved);
+    return prisma.mediaItem.findUniqueOrThrow({ where: { id: saved.id }, include: { asset: true } });
   }
-  return prisma.mediaItem.create({
-    data: { relPath: opts.relPath, ...data },
-    include: { asset: true },
-  });
+
+  return saved;
 }

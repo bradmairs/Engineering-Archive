@@ -26,6 +26,21 @@ export default function MediaDetail() {
     },
   });
 
+  const analyze = useMutation({
+    mutationFn: () => api.media.analyze(id!),
+    onSuccess: (updated) => queryClient.setQueryData(["media", id], updated),
+    onError: (err: Error) => window.alert(err.message),
+  });
+
+  const applySuggestedName = useMutation({
+    mutationFn: () => api.media.applySuggestedName(id!),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["media", id], updated);
+      queryClient.invalidateQueries({ queryKey: ["media"] });
+    },
+    onError: (err: Error) => window.alert(err.message),
+  });
+
   if (isLoading || !item) return <p className="text-slate-500">Loading…</p>;
 
   const tagNames = item.tags.map((t) => t.tag.name);
@@ -74,6 +89,66 @@ export default function MediaDetail() {
             )}
             {item.address && <Row label="Location" value={item.address} />}
           </div>
+
+          {item.kind === "PHOTO" && (
+            <div className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm dark:border-violet-900 dark:bg-violet-950/30">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-400">
+                  AI analysis
+                </span>
+                <button
+                  onClick={() => analyze.mutate()}
+                  disabled={analyze.isPending}
+                  className="text-xs text-brand-600 hover:underline disabled:opacity-50"
+                >
+                  {item.aiAnalyzedAt ? "Re-analyze" : "Analyze with AI"}
+                </button>
+              </div>
+
+              {analyze.isPending ? (
+                <p className="text-slate-500">Analyzing…</p>
+              ) : item.aiDescription ? (
+                <div className="space-y-2">
+                  <p>{item.aiDescription}</p>
+
+                  <div>
+                    <div className="mb-1 text-xs text-slate-500">Suggested filename</div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded bg-white px-1.5 py-0.5 text-xs dark:bg-slate-900">
+                        {item.aiSuggestedName}
+                      </code>
+                      <button
+                        onClick={() => applySuggestedName.mutate()}
+                        disabled={applySuggestedName.isPending || item.fileName === item.aiSuggestedName}
+                        className="shrink-0 rounded-md border border-violet-300 px-2 py-1 text-xs hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800 dark:hover:bg-violet-900/40"
+                      >
+                        {item.fileName === item.aiSuggestedName ? "Applied" : "Rename file to this"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {item.aiSuggestedAsset && !item.assetId && (
+                    <div>
+                      <div className="mb-1 text-xs text-slate-500">Suggested asset (based on content)</div>
+                      <div className="flex items-center gap-2">
+                        <span className="flex-1 truncate">{item.aiSuggestedAsset.name}</span>
+                        <button
+                          onClick={() => update.mutate({ assetId: item.aiSuggestedAsset!.id, needsReview: false })}
+                          className="shrink-0 rounded-md border border-violet-300 px-2 py-1 text-xs hover:bg-violet-100 dark:border-violet-800 dark:hover:bg-violet-900/40"
+                        >
+                          Use this asset
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : item.aiAnalyzedAt ? (
+                <p className="text-slate-500">No description could be generated for this photo.</p>
+              ) : (
+                <p className="text-slate-500">Not analyzed yet.</p>
+              )}
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-500">Asset</label>

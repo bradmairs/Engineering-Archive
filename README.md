@@ -173,6 +173,42 @@ in a named Docker volume (`app_data`), independent of the NAS volumes.
 3. Click **Scan media** / **Scan files** on the dashboard (or wait for the
    scheduled scan — see `SCAN_INTERVAL_MINUTES`).
 
+## AI photo analysis (optional)
+
+If you already run [Ollama](https://ollama.com) somewhere on your network
+with a vision-capable model pulled (e.g. `qwen3.5`, `llama3.2-vision`,
+`llava`), the archive can use it to help organize new photos as they're
+scanned in:
+
+- A one-line description of the equipment/scene (e.g. "underground valve
+  chamber with blue gate valve"), which also becomes searchable text.
+- A standardized filename suggestion:
+  `YYYY-MM-DD_HHmmss_<asset-or-unsorted>_<short-description>.jpg`.
+- For photos the GPS/folder matcher couldn't place, a best-guess existing
+  asset match based on keyword overlap between the description and asset
+  names.
+
+None of this is applied automatically — the description and suggestions
+show up on the photo's detail page for you to review, and renaming the
+actual file on the NAS only happens when you click "Rename file to this."
+A "Re-analyze" button lets you retry a single photo at any time (useful
+right after pulling a new/better model). It only runs on `PHOTO` items —
+video frame analysis isn't implemented.
+
+Enable it by setting three variables in `.env`:
+
+```bash
+AI_VISION_ENABLED=true
+OLLAMA_BASE_URL=http://192.168.0.x:11434   # wherever Ollama is reachable from this server
+OLLAMA_VISION_MODEL=qwen3.5                 # must be a model with vision support
+```
+
+Analysis runs inline during scans (one inference per new/changed photo,
+roughly half a second once the model is warm), so it only adds noticeable
+time to the very first scan of a large backlog. If Ollama is unreachable or
+times out, the photo is just left un-analyzed and retried on the next scan
+— it never fails the scan itself.
+
 ## Local development
 
 Requires Node 20+.
@@ -206,20 +242,17 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `GEOCODE_USER_AGENT`          | —                             | Required by Nominatim's usage policy — set a contact    |
 | `CORS_ORIGIN`                 | `*`                          | CORS origin allowed to call the API                     |
 | `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
+| `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo analysis — see the section above       |
+| `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
+| `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
 
 ## Suggested features to build next
 
 Roughly in order of value for a one-person/small-team engineering archive:
 
-- **Deeper search** — the search box covers filenames, tags, camera/lens,
-  and asset name/description today; extend it to any raw EXIF field and to
-  ranking/highlighting matches.
-- **Duplicate cleanup actions** — the Duplicates page currently only
-  reports groups; add a "delete this copy" action once there's a safe,
-  confirmed way to also remove the underlying file from the NAS volume.
-- **Map marker clustering** — the Map page already plots both assets and
-  individual geotagged media; add clustering once an archive has enough
-  pins that they start overlapping.
+- **AI auto-sort for videos** — AI photo analysis (see above) only covers
+  `PHOTO` items today; extracting a representative frame with ffmpeg would
+  let the same pipeline describe/suggest names for videos too.
 - **Drawing/document versioning** — track revisions of the same drawing
   (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
   files.
@@ -237,7 +270,5 @@ Roughly in order of value for a one-person/small-team engineering archive:
   server won't always have internet access.
 - **Thumbnail/video transcode quality options** and **EXIF-based rotation
   fixes** for oddly-oriented drone/phone footage.
-- **Backup/export** — a "download everything for this asset as a zip"
-  button.
 
 Tell me which of these (or anything else) you want next and I'll build it.

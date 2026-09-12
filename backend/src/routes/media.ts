@@ -4,7 +4,10 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { runAiAnalysis } from "../services/mediaIngest.js";
 import { mimeForExt } from "../utils/mime.js";
+
+const MEDIA_DETAIL_INCLUDE = { asset: { include: { assetType: true } }, tags: { include: { tag: true } } } as const;
 
 interface ListQuery {
   assetId?: string;
@@ -125,7 +128,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/media/:id", async (req, reply) => {
     const item = await prisma.mediaItem.findUnique({
       where: { id: req.params.id },
-      include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },
+      include: MEDIA_DETAIL_INCLUDE,
     });
     if (!item) return reply.code(404).send({ error: "not found" });
     return item;
@@ -156,10 +159,54 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
       return prisma.mediaItem.findUnique({
         where: { id: req.params.id },
-        include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },
+        include: MEDIA_DETAIL_INCLUDE,
       });
     },
   );
+
+  /** Manually (re-)runs local vision-model analysis for one item, regardless of prior state. */
+  app.post<{ Params: { id: string } }>("/api/media/:id/analyze", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({
+      where: { id: req.params.id },
+      include: { asset: { select: { name: true } } },
+    });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    if (!config.aiVisionEnabled) return reply.code(400).send({ error: "AI analysis is not enabled" });
+
+    await runAiAnalysis(item);
+    return prisma.mediaItem.findUnique({ where: { id: item.id }, include: MEDIA_DETAIL_INCLUDE });
+  });
+
+  /**
+   * Renames the original file on the NAS (and the DB record) to the
+   * AI-suggested standardized name. Never overwrites an existing file —
+   * appends "-2", "-3", etc. on a collision.
+   */
+  app.post<{ Params: { id: string } }>("/api/media/:id/apply-suggested-name", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    if (!item.aiSuggestedName) return reply.code(400).send({ error: "no suggested name available" });
+
+    const dir = path.dirname(item.relPath);
+    const join = (name: string) => (dir === "." ? name : `${dir}/${name}`);
+
+    let fileName = item.aiSuggestedName;
+    let relPath = join(fileName);
+    const ext = path.extname(fileName);
+    const base = fileName.slice(0, fileName.length - ext.length);
+    for (let n = 2; await fs.access(path.join(config.mediaRoot, relPath)).then(() => true, () => false); n++) {
+      fileName = `${base}-${n}${ext}`;
+      relPath = join(fileName);
+    }
+
+    await fs.rename(path.join(config.mediaRoot, item.relPath), path.join(config.mediaRoot, relPath));
+
+    return prisma.mediaItem.update({
+      where: { id: item.id },
+      data: { relPath, fileName },
+      include: MEDIA_DETAIL_INCLUDE,
+    });
+  });
 
   app.get<{ Params: { id: string } }>("/api/media/:id/thumbnail", async (req, reply) => {
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });

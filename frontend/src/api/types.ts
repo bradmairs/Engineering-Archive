@@ -54,6 +54,11 @@ export interface MediaItem {
   asset?: Asset | null;
   needsReview: boolean;
   tags: { tag: Tag }[];
+  aiDescription: string | null;
+  aiSuggestedName: string | null;
+  aiSuggestedAssetId: string | null;
+  aiSuggestedAsset?: { id: string; name: string } | null;
+  aiAnalyzedAt: string | null;
 }
 
 export interface MediaGeoItem {
@@ -145,4 +150,7 @@ export interface Stats {
   totalFiles: number;
   totalAssets: number;
   byAssetType: { id: string; label: string; color: string | null; _count: { assets: number } }[];
+  aiEnabled: boolean;
+  aiAnalyzed: number;
+  aiSuggestionsPending: number;
 }

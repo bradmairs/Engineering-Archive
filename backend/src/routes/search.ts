@@ -34,6 +34,8 @@ export default async function searchRoutes(app: FastifyInstance) {
             // their own columns (aperture, ISO, GPS processing method, etc.)
             // are still searchable.
             { rawMetadata: { contains: q } },
+            // AI-generated scene/equipment description (see aiAnalysis.ts).
+            { aiDescription: { contains: q } },
           ],
         },
         include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },

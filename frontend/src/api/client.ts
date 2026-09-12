@@ -62,6 +62,9 @@ export const api = {
     geo: (params: { assetId?: string } = {}) =>
       request<{ items: MediaGeoItem[] }>(`/media/geo${qs(params)}`),
     remove: (id: string) => request<void>(`/media/${id}`, { method: "DELETE" }),
+    analyze: (id: string) => request<MediaItem>(`/media/${id}/analyze`, { method: "POST" }),
+    applySuggestedName: (id: string) =>
+      request<MediaItem>(`/media/${id}/apply-suggested-name`, { method: "POST" }),
   },
 
   assets: {

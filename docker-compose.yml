@@ -14,6 +14,9 @@ services:
       GEOCODE_USER_AGENT: "${GEOCODE_USER_AGENT:-engineering-archive/0.1 (set-your-contact-email)}"
       CORS_ORIGIN: "*"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"
+      AI_VISION_ENABLED: "${AI_VISION_ENABLED:-false}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://localhost:11434}"
+      OLLAMA_VISION_MODEL: "${OLLAMA_VISION_MODEL:-}"
     volumes:
       - app_data:/data/app
       - ${MEDIA_HOST_PATH}:/data/media

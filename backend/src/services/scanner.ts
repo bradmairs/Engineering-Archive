@@ -4,7 +4,7 @@ import { prisma } from "../db.js";
 import { findAssetByFolderName } from "./assetMatch.js";
 import { sha1File } from "./checksum.js";
 import { walk } from "./fsWalk.js";
-import { ingestMediaFile } from "./mediaIngest.js";
+import { ingestMediaFile, runAiAnalysis } from "./mediaIngest.js";
 
 const CATEGORY_BY_EXT: Record<string, string> = {
   ".dwg": "drawing",
@@ -40,9 +40,17 @@ export async function scanMedia(scanRunId: string): Promise<ScanStats> {
     seenRelPaths.add(file.relPath);
 
     try {
-      const existing = await prisma.mediaItem.findUnique({ where: { relPath: file.relPath } });
+      const existing = await prisma.mediaItem.findUnique({
+        where: { relPath: file.relPath },
+        include: { asset: { select: { name: true } } },
+      });
       if (existing && existing.modifiedAt.getTime() === file.stat.mtime.getTime() && existing.fileSize === file.stat.size) {
-        continue; // unchanged, skip re-processing
+        // Unchanged — skip full re-extraction, but retry AI analysis if a
+        // previous attempt never completed (e.g. Ollama was briefly down).
+        if (config.aiVisionEnabled && !existing.aiAnalyzedAt) {
+          await runAiAnalysis(existing);
+        }
+        continue;
       }
 
       await ingestMediaFile({

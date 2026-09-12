@@ -37,6 +37,13 @@ export const config = {
 
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
 
+  // Optional local vision-model analysis (see services/aiAnalysis.ts) —
+  // off unless explicitly enabled, since it requires a reachable Ollama
+  // instance with a vision-capable model pulled.
+  aiVisionEnabled: bool(process.env.AI_VISION_ENABLED, false),
+  ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434",
+  ollamaVisionModel: process.env.OLLAMA_VISION_MODEL ?? "",
+
   // LAN-reachable base URL of this app (through the frontend's nginx proxy,
   // by default), used only in the generated OpenAPI spec's `servers` field
   // and in documentation links. Cosmetic — external callers pass their own

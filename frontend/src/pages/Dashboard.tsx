@@ -38,6 +38,9 @@ export default function Dashboard() {
             <StatCard label="Needs review" value={stats.needsReview} to="/gallery?needsReview=true" />
             <StatCard label="Assets" value={stats.totalAssets} to="/assets" />
             <StatCard label="Files" value={stats.totalFiles} to="/files" />
+            {stats.aiEnabled && (
+              <StatCard label="AI-analyzed" value={stats.aiAnalyzed} to="/gallery?needsReview=true" />
+            )}
           </div>
 
           {stats.byAssetType.length > 0 && (

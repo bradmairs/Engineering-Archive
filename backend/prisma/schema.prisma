@@ -42,8 +42,9 @@ model Asset {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  mediaItems    MediaItem[]
-  fileDocuments FileDocument[]
+  mediaItems           MediaItem[]
+  aiSuggestedForMedia  MediaItem[] @relation("AiSuggestedAsset")
+  fileDocuments        FileDocument[]
 
   @@index([assetTypeId])
   @@index([parentId])
@@ -98,6 +99,16 @@ model MediaItem {
   asset      Asset?  @relation(fields: [assetId], references: [id])
   needsReview Boolean @default(true) // true until a human confirms the auto-matched asset
 
+  // Best-effort local vision-model analysis (see services/aiAnalysis.ts).
+  // Purely advisory — nothing here is applied automatically. aiAnalyzedAt
+  // is set once analysis has been attempted (even if nothing useful came
+  // back) so a scan doesn't keep re-analyzing the same file.
+  aiDescription    String? // one-line scene/equipment description
+  aiSuggestedName  String? // standardized filename suggestion, not applied until requested
+  aiSuggestedAssetId String?
+  aiSuggestedAsset   Asset?  @relation("AiSuggestedAsset", fields: [aiSuggestedAssetId], references: [id])
+  aiAnalyzedAt     DateTime?
+
   // Set when this item arrived via an external integration (e.g. the APD
   // project management app) rather than the filesystem scanner, so a
   // repeated/retried push can be matched and updated instead of duplicated.
@@ -108,6 +119,7 @@ model MediaItem {
 
   @@unique([externalSource, externalId])
   @@index([assetId])
+  @@index([aiSuggestedAssetId])
   @@index([capturedAt])
   @@index([kind])
 }
