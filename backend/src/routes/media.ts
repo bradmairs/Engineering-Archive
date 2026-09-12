@@ -7,7 +7,11 @@ import { prisma } from "../db.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { mimeForExt } from "../utils/mime.js";
 
-const MEDIA_DETAIL_INCLUDE = { asset: { include: { assetType: true } }, tags: { include: { tag: true } } } as const;
+const MEDIA_DETAIL_INCLUDE = {
+  asset: { include: { assetType: true } },
+  aiSuggestedAsset: { select: { id: true, name: true } },
+  tags: { include: { tag: true } },
+} as const;
 
 interface ListQuery {
   assetId?: string;
