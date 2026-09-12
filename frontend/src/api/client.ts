@@ -9,6 +9,7 @@ import type {
   MediaItem,
   Paginated,
   ScanRun,
+  SearchResponse,
   Stats,
   Tag,
 } from "./types";
@@ -36,6 +37,7 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
 
 export const api = {
   stats: () => request<Stats>("/stats"),
+  search: (q: string) => request<SearchResponse>(`/search${qs({ q })}`),
 
   media: {
     list: (params: {

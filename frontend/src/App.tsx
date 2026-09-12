@@ -10,6 +10,7 @@ import Integrations from "./pages/Integrations";
 import MapView from "./pages/MapView";
 import MediaDetail from "./pages/MediaDetail";
 import Review from "./pages/Review";
+import Search from "./pages/Search";
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/files" element={<Files />} />
           <Route path="/duplicates" element={<Duplicates />} />
           <Route path="/integrations" element={<Integrations />} />
+          <Route path="/search" element={<Search />} />
         </Routes>
       </main>
     </div>

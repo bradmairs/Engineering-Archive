@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { type FormEvent, useState } from "react";
+import { NavLink, useNavigate } from "react-router-dom";
 
 const links = [
   { to: "/", label: "Dashboard", end: true },
@@ -12,6 +13,15 @@ const links = [
 ];
 
 export default function NavBar() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+
+  function submitSearch(e: FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    if (q) navigate(`/search?q=${encodeURIComponent(q)}`);
+  }
+
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
@@ -36,6 +46,15 @@ export default function NavBar() {
             </NavLink>
           ))}
         </nav>
+        <form onSubmit={submitSearch} className="ml-auto">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search assets, photos, files…"
+            className="w-56 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+          />
+        </form>
       </div>
     </header>
   );

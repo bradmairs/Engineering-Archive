@@ -129,6 +129,13 @@ export interface ApiKeyCreated extends ApiKey {
   key: string;
 }
 
+export interface SearchResponse {
+  query: string;
+  assets: Asset[];
+  media: MediaItem[];
+  files: FileDocument[];
+}
+
 export interface Stats {
   totalMedia: number;
   totalPhotos: number;
