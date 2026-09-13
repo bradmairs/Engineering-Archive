@@ -54,6 +54,17 @@ export default function Review() {
     },
   });
 
+  const applyName = useMutation({
+    mutationFn: () => api.media.applySuggestedName(current!.id),
+    onSuccess: (updated) => {
+      // Renaming doesn't advance the queue — patch the current item in
+      // place so Confirm/Skip/Delete keep working on the same photo.
+      setQueue((q) => q!.map((item, i) => (i === 0 ? updated : item)));
+      queryClient.invalidateQueries({ queryKey: ["media"] });
+    },
+    onError: (err: Error) => window.alert(err.message),
+  });
+
   function deleteCurrent() {
     if (!current) return;
     if (
@@ -74,12 +85,20 @@ export default function Review() {
       } else if (e.key === "ArrowRight" || e.key.toLowerCase() === "n") {
         e.preventDefault();
         skip();
+      } else if (
+        e.key.toLowerCase() === "r" &&
+        current.aiSuggestedName &&
+        current.fileName !== current.aiSuggestedName &&
+        !applyName.isPending
+      ) {
+        e.preventDefault();
+        applyName.mutate();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, selectedAssetId, confirm.isPending]);
+  }, [current, selectedAssetId, confirm.isPending, applyName.isPending]);
 
   function startOver() {
     setQueue(null);
@@ -140,7 +159,22 @@ export default function Review() {
                 {formatDateTime(current.capturedAt)}
                 {current.locationName ? ` · ${current.locationName}` : ""}
               </p>
+              {current.aiDescription && <p className="mt-1 text-xs italic text-violet-600 dark:text-violet-400">{current.aiDescription}</p>}
             </div>
+
+            {current.aiSuggestedName && current.fileName !== current.aiSuggestedName && (
+              <button
+                onClick={() => applyName.mutate()}
+                disabled={applyName.isPending}
+                className="w-full rounded-md border border-violet-300 px-3 py-2 text-left text-xs hover:bg-violet-50 disabled:opacity-50 dark:border-violet-800 dark:hover:bg-violet-950/30"
+              >
+                <span className="font-medium text-violet-700 dark:text-violet-400">
+                  Rename to suggested <span className="opacity-70">(R)</span>
+                </span>
+                <br />
+                <code className="break-all">{current.aiSuggestedName}</code>
+              </button>
+            )}
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">Asset</label>
