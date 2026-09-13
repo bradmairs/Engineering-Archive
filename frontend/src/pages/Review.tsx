@@ -44,6 +44,27 @@ export default function Review() {
     setQueue((q) => q!.slice(1));
   }
 
+  const deleteItem = useMutation({
+    mutationFn: () => api.media.remove(current!.id),
+    onSuccess: () => {
+      setQueue((q) => q!.slice(1));
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      queryClient.invalidateQueries({ queryKey: ["media"] });
+      queryClient.invalidateQueries({ queryKey: ["duplicates"] });
+    },
+  });
+
+  function deleteCurrent() {
+    if (!current) return;
+    if (
+      window.confirm(
+        `Permanently delete "${current.fileName}" from the archive and the NAS? This cannot be undone.`,
+      )
+    ) {
+      deleteItem.mutate();
+    }
+  }
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (!current || confirm.isPending) return;
@@ -158,6 +179,13 @@ export default function Review() {
                 Skip <span className="opacity-70">(→)</span>
               </button>
             </div>
+            <button
+              onClick={deleteCurrent}
+              disabled={deleteItem.isPending}
+              className="w-full rounded-md border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
+            >
+              Delete from archive &amp; NAS
+            </button>
             <p className="text-xs text-slate-400">Imported {formatDate(current.importedAt)}</p>
           </div>
         </div>
