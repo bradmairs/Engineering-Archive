@@ -43,7 +43,13 @@ Auto-matched items are flagged `needsReview` until you confirm or reassign
 them in the UI, so nothing gets silently mis-filed. The **Review** page
 steps through everything that needs review one at a time (asset dropdown
 pre-filled with the auto-match, confirm with Enter, skip with →) instead of
-hunting through the gallery.
+hunting through the gallery. A "Delete from archive & NAS" button is also
+there for shots that shouldn't have been kept at all (blurry, duplicate,
+irrelevant) — it permanently removes the database record, the thumbnail,
+and the original file on the NAS, after a confirmation prompt. It's
+deliberately not bound to a keyboard shortcut, unlike Confirm/Skip, so it
+can't be triggered by a stray keypress while moving quickly through a
+queue.
 
 General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
