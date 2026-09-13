@@ -77,7 +77,7 @@ async function describeImage(imagePath: string): Promise<string | null> {
         stream: false,
         images: [base64],
         prompt:
-          "You are labeling photos for a water/wastewater engineering archive. " +
+          "You are labeling photos and video stills for a water/wastewater engineering archive. " +
           "In one short factual sentence (10-15 words), describe the equipment, structure, or " +
           "scene visible — e.g. \"underground valve chamber with blue gate valve\" or " +
           "\"concrete dam spillway with water flowing over it\". If it's not infrastructure-related " +

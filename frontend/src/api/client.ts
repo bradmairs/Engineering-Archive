@@ -66,6 +66,8 @@ export const api = {
     analyze: (id: string) => request<MediaItem>(`/media/${id}/analyze`, { method: "POST" }),
     applySuggestedName: (id: string) =>
       request<MediaItem>(`/media/${id}/apply-suggested-name`, { method: "POST" }),
+    rename: (id: string, name: string) =>
+      request<MediaItem>(`/media/${id}/rename`, { method: "POST", body: JSON.stringify({ name }) }),
   },
 
   assets: {

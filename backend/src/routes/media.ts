@@ -182,19 +182,15 @@ export default async function mediaRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Renames the original file on the NAS (and the DB record) to the
-   * AI-suggested standardized name. Never overwrites an existing file —
+   * Renames a media item's original file on the NAS to `desiredFileName`,
+   * updating relPath/fileName to match. Never overwrites an existing file —
    * appends "-2", "-3", etc. on a collision.
    */
-  app.post<{ Params: { id: string } }>("/api/media/:id/apply-suggested-name", async (req, reply) => {
-    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
-    if (!item) return reply.code(404).send({ error: "not found" });
-    if (!item.aiSuggestedName) return reply.code(400).send({ error: "no suggested name available" });
-
+  async function renameMediaFile(item: { id: string; relPath: string }, desiredFileName: string) {
     const dir = path.dirname(item.relPath);
     const join = (name: string) => (dir === "." ? name : `${dir}/${name}`);
 
-    let fileName = item.aiSuggestedName;
+    let fileName = desiredFileName;
     let relPath = join(fileName);
     const ext = path.extname(fileName);
     const base = fileName.slice(0, fileName.length - ext.length);
@@ -210,6 +206,35 @@ export default async function mediaRoutes(app: FastifyInstance) {
       data: { relPath, fileName },
       include: MEDIA_DETAIL_INCLUDE,
     });
+  }
+
+  /** Renames the original file on the NAS to the AI-suggested standardized name. */
+  app.post<{ Params: { id: string } }>("/api/media/:id/apply-suggested-name", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    if (!item.aiSuggestedName) return reply.code(400).send({ error: "no suggested name available" });
+
+    return renameMediaFile(item, item.aiSuggestedName);
+  });
+
+  /**
+   * Renames to a name you choose, for whenever the AI suggestion isn't
+   * available (e.g. AI disabled) or you'd just rather type your own. Only
+   * takes the base name — the original extension is always kept, since the
+   * scanner uses it to recognize the file as media at all on the next scan.
+   */
+  app.post<{ Params: { id: string }; Body: { name?: string } }>("/api/media/:id/rename", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+
+    const raw = (req.body?.name ?? "").trim();
+    // Strip path separators/parent-dir references so this can never write
+    // outside the item's own folder, and collapse to a safe length.
+    const sanitized = raw.replace(/[/\\]/g, "_").replace(/\.\./g, "_").slice(0, 150).trim();
+    if (!sanitized) return reply.code(400).send({ error: "name cannot be empty" });
+
+    const ext = path.extname(item.relPath);
+    return renameMediaFile(item, `${sanitized}${ext}`);
   });
 
   app.get<{ Params: { id: string } }>("/api/media/:id/thumbnail", async (req, reply) => {

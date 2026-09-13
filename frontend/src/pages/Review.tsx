@@ -28,6 +28,7 @@ export default function Review() {
 
   useEffect(() => {
     setSelectedAssetId(current?.assetId ?? "");
+    setCustomName("");
   }, [current?.id]);
 
   const confirm = useMutation({
@@ -61,6 +62,17 @@ export default function Review() {
       // place so Confirm/Skip/Delete keep working on the same photo.
       setQueue((q) => q!.map((item, i) => (i === 0 ? updated : item)));
       queryClient.invalidateQueries({ queryKey: ["media"] });
+    },
+    onError: (err: Error) => window.alert(err.message),
+  });
+
+  const [customName, setCustomName] = useState("");
+  const renameItem = useMutation({
+    mutationFn: (name: string) => api.media.rename(current!.id, name),
+    onSuccess: (updated) => {
+      setQueue((q) => q!.map((item, i) => (i === 0 ? updated : item)));
+      queryClient.invalidateQueries({ queryKey: ["media"] });
+      setCustomName("");
     },
     onError: (err: Error) => window.alert(err.message),
   });
@@ -143,7 +155,9 @@ export default function Review() {
             ) : (
               <video
                 src={api.media.originalUrl(current.id)}
+                poster={current.thumbnailPath ? api.media.thumbnailUrl(current.id) : undefined}
                 controls
+                preload="metadata"
                 className="mx-auto max-h-[70vh] w-full"
               />
             )}
@@ -175,6 +189,28 @@ export default function Review() {
                 <code className="break-all">{current.aiSuggestedName}</code>
               </button>
             )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customName.trim()) renameItem.mutate(customName.trim());
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="Or type your own name…"
+                className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={renameItem.isPending || !customName.trim()}
+                className="shrink-0 rounded-md border border-slate-300 px-2 py-1.5 text-xs hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Rename
+              </button>
+            </form>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">Asset</label>

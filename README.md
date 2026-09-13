@@ -179,27 +179,32 @@ in a named Docker volume (`app_data`), independent of the NAS volumes.
 3. Click **Scan media** / **Scan files** on the dashboard (or wait for the
    scheduled scan — see `SCAN_INTERVAL_MINUTES`).
 
-## AI photo analysis (optional)
+## AI photo/video analysis (optional)
 
 If you already run [Ollama](https://ollama.com) somewhere on your network
 with a vision-capable model pulled (e.g. `qwen3.5`, `llama3.2-vision`,
-`llava`), the archive can use it to help organize new photos as they're
-scanned in:
+`llava`), the archive can use it to help organize new photos and videos as
+they're scanned in:
 
 - A one-line description of the equipment/scene (e.g. "underground valve
-  chamber with blue gate valve"), which also becomes searchable text.
+  chamber with blue gate valve"), which also becomes searchable text. For
+  videos this is based on the same representative frame already extracted
+  for the thumbnail, so it's only ever a snapshot of one moment, not the
+  whole clip.
 - A standardized filename suggestion:
   `YYYY-MM-DD_HHmmss_<asset-or-unsorted>_<short-description>.jpg`.
-- For photos the GPS/folder matcher couldn't place, a best-guess existing
+- For items the GPS/folder matcher couldn't place, a best-guess existing
   asset match based on keyword overlap between the description and asset
   names.
 
 None of this is applied automatically — the description and suggestions
-show up on the photo's detail page for you to review, and renaming the
-actual file on the NAS only happens when you click "Rename file to this."
-A "Re-analyze" button lets you retry a single photo at any time (useful
-right after pulling a new/better model). It only runs on `PHOTO` items —
-video frame analysis isn't implemented.
+show up on the item's detail page (and in the Review queue) for you to
+review, and renaming the actual file on the NAS only happens when you
+click "Rename file to this." Prefer your own name instead? Every rename
+control has a plain "type your own name" option next to it — it keeps
+the original extension and skips straight past the AI suggestion. A
+"Re-analyze" button lets you retry a single item at any time (useful
+right after pulling a new/better model).
 
 Enable it by setting three variables in `.env`:
 
@@ -248,7 +253,7 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `GEOCODE_USER_AGENT`          | —                             | Required by Nominatim's usage policy — set a contact    |
 | `CORS_ORIGIN`                 | `*`                          | CORS origin allowed to call the API                     |
 | `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
-| `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo analysis — see the section above       |
+| `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo/video analysis — see the section above |
 | `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
 | `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
 
@@ -256,9 +261,6 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 
 Roughly in order of value for a one-person/small-team engineering archive:
 
-- **AI auto-sort for videos** — AI photo analysis (see above) only covers
-  `PHOTO` items today; extracting a representative frame with ffmpeg would
-  let the same pipeline describe/suggest names for videos too.
 - **Drawing/document versioning** — track revisions of the same drawing
   (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
   files.

@@ -23,7 +23,11 @@ export async function runAiAnalysis(item: {
   assetId: string | null;
   asset: { name: string } | null;
 }) {
-  if (!config.aiVisionEnabled || item.kind !== "PHOTO") return;
+  if (!config.aiVisionEnabled || (item.kind !== "PHOTO" && item.kind !== "VIDEO")) return;
+  // Videos have no image-file fallback below — the source file itself isn't
+  // something the vision model can read, only the extracted frame thumbnail
+  // is. Without a thumbnail there's nothing to analyze.
+  if (item.kind === "VIDEO" && !item.thumbnailPath) return;
   try {
     const imagePath = item.thumbnailPath
       ? path.join(config.thumbnailDir, item.thumbnailPath)
