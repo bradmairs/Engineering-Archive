@@ -1,0 +1,105 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../api/client";
+import { formatDateTime } from "../lib/format";
+
+const ACTION_LABELS: Record<string, string> = {
+  "media.reassign": "Reassigned media",
+  "media.retag": "Retagged media",
+  "media.rename": "Renamed media file",
+  "media.delete": "Deleted media",
+  "media.bulk-assign": "Bulk-reassigned media",
+  "media.bulk-tag": "Bulk-tagged media",
+  "media.bulk-delete": "Bulk-deleted media",
+  "media.upload": "Uploaded media",
+  "asset.create": "Created asset",
+  "asset.update": "Updated asset",
+  "asset.delete": "Deleted asset",
+  "asset-type.delete": "Deleted asset type",
+  "file.reassign": "Reassigned file",
+  "file.link-revision": "Linked file revision",
+  "file.unlink-revision": "Unlinked file revision",
+  "user.create": "Created login",
+  "user.delete": "Deleted login",
+};
+
+function summarize(detailJson: string | null): string {
+  if (!detailJson) return "";
+  try {
+    const detail = JSON.parse(detailJson) as Record<string, unknown>;
+    return Object.entries(detail)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+      .join(" · ");
+  } catch {
+    return "";
+  }
+}
+
+export default function AuditLog() {
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = useQuery({
+    queryKey: ["audit-log", page],
+    queryFn: () => api.auditLog.list({ page, pageSize: 50 }),
+  });
+
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+
+  return (
+    <div>
+      <h1 className="mb-4 text-xl font-semibold">Audit log</h1>
+      {isLoading ? (
+        <p className="text-slate-500">Loading…</p>
+      ) : !data?.items.length ? (
+        <p className="text-slate-500">No activity recorded yet.</p>
+      ) : (
+        <>
+          <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
+                <tr>
+                  <th className="px-3 py-2">When</th>
+                  <th className="px-3 py-2">Who</th>
+                  <th className="px-3 py-2">Action</th>
+                  <th className="px-3 py-2">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((entry) => (
+                  <tr key={entry.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-500">
+                      {formatDateTime(entry.createdAt)}
+                    </td>
+                    <td className="px-3 py-2">{entry.username}</td>
+                    <td className="px-3 py-2">{ACTION_LABELS[entry.action] ?? entry.action}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500">{summarize(entry.detail)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {totalPages > 1 && (
+            <div className="mt-4 flex items-center justify-center gap-2 text-sm">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="rounded-md border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-slate-700"
+              >
+                Prev
+              </button>
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-md border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-slate-700"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import MediaCard from "../components/MediaCard";
@@ -7,6 +8,9 @@ import { formatBytes } from "../lib/format";
 export default function AssetDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [reportFrom, setReportFrom] = useState("");
+  const [reportTo, setReportTo] = useState("");
+  const [reportNotes, setReportNotes] = useState("");
 
   const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
   const { data: media } = useQuery({
@@ -53,6 +57,58 @@ export default function AssetDetail() {
           </a>
         )}
       </div>
+
+      <section className="mb-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <h2 className="mb-3 text-sm font-semibold">Site visit report</h2>
+        <p className="mb-3 text-xs text-slate-500">
+          Generates a PDF of this asset's photos (optionally limited to a date range) with your notes on the cover
+          page — handy to share after a site visit.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">From</label>
+            <input
+              type="date"
+              value={reportFrom}
+              onChange={(e) => setReportFrom(e.target.value)}
+              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">To</label>
+            <input
+              type="date"
+              value={reportTo}
+              onChange={(e) => setReportTo(e.target.value)}
+              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">Notes (optional)</label>
+            <input
+              value={reportNotes}
+              onChange={(e) => setReportNotes(e.target.value)}
+              placeholder="Observations from the visit…"
+              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+          <button
+            onClick={() =>
+              window.open(
+                api.assets.reportUrl(asset.id, {
+                  from: reportFrom || undefined,
+                  to: reportTo || undefined,
+                  notes: reportNotes || undefined,
+                }),
+                "_blank",
+              )
+            }
+            className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+          >
+            Generate PDF
+          </button>
+        </div>
+      </section>
 
       <section className="mb-8">
         <h2 className="mb-3 text-sm font-semibold text-slate-500">Media ({media?.total ?? 0})</h2>

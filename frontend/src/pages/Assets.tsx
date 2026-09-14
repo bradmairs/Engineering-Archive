@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import type { Asset } from "../api/types";
 
 const DEFAULT_ASSET_TYPES = [
   // Water supply / distribution (blue family)
@@ -42,27 +43,120 @@ const DEFAULT_ASSET_TYPES = [
   { key: "generator", label: "Generator / Backup Power", color: "#6d28d9" },
 ];
 
+/** Groups a flat asset list into a tree by parentId. Assets whose declared parent isn't in the list (or is missing) become roots. */
+function buildTree(assets: Asset[]): Map<string | null, Asset[]> {
+  const validIds = new Set(assets.map((a) => a.id));
+  const byParent = new Map<string | null, Asset[]>();
+  for (const asset of assets) {
+    const parentKey = asset.parentId && validIds.has(asset.parentId) ? asset.parentId : null;
+    const list = byParent.get(parentKey) ?? [];
+    list.push(asset);
+    byParent.set(parentKey, list);
+  }
+  return byParent;
+}
+
+function AssetTreeRows({
+  parentId,
+  depth,
+  tree,
+  assets,
+  onSetParent,
+}: {
+  parentId: string | null;
+  depth: number;
+  tree: Map<string | null, Asset[]>;
+  assets: Asset[];
+  onSetParent: (id: string, parentId: string | null) => void;
+}) {
+  const children = tree.get(parentId) ?? [];
+  if (!children.length) return null;
+
+  return (
+    <>
+      {children.map((a) => (
+        <Fragment key={a.id}>
+          <tr className="border-t border-slate-100 dark:border-slate-800">
+            <td className="px-3 py-2">
+              <span style={{ paddingLeft: depth * 20 }} className="inline-flex items-center gap-1">
+                {depth > 0 && <span className="text-slate-300 dark:text-slate-700">└</span>}
+                <Link to={`/assets/${a.id}`} className="text-brand-600 hover:underline">
+                  {a.name}
+                </Link>
+              </span>
+            </td>
+            <td className="px-3 py-2">
+              {a.assetType && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-xs text-white"
+                  style={{ backgroundColor: a.assetType.color ?? "#64748b" }}
+                >
+                  {a.assetType.label}
+                </span>
+              )}
+            </td>
+            <td className="px-3 py-2">{a._count?.mediaItems ?? 0}</td>
+            <td className="px-3 py-2">{a._count?.fileDocuments ?? 0}</td>
+            <td className="px-3 py-2">
+              <select
+                value={a.parentId ?? ""}
+                onChange={(e) => onSetParent(a.id, e.target.value || null)}
+                className="rounded-md border border-slate-300 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="">No parent</option>
+                {assets
+                  .filter((candidate) => candidate.id !== a.id)
+                  .map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </option>
+                  ))}
+              </select>
+            </td>
+          </tr>
+          <AssetTreeRows
+            parentId={a.id}
+            depth={depth + 1}
+            tree={tree}
+            assets={assets}
+            onSetParent={onSetParent}
+          />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 export default function Assets() {
   const queryClient = useQueryClient();
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
 
-  const [form, setForm] = useState({ name: "", assetTypeId: "", lat: "", lon: "", description: "" });
+  const [form, setForm] = useState({ name: "", assetTypeId: "", parentId: "", lat: "", lon: "", description: "" });
 
   const createAsset = useMutation({
     mutationFn: () =>
       api.assets.create({
         name: form.name,
         assetTypeId: form.assetTypeId || null,
+        parentId: form.parentId || null,
         lat: form.lat ? Number(form.lat) : null,
         lon: form.lon ? Number(form.lon) : null,
         description: form.description || null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assets"] });
-      setForm({ name: "", assetTypeId: "", lat: "", lon: "", description: "" });
+      setForm({ name: "", assetTypeId: "", parentId: "", lat: "", lon: "", description: "" });
     },
   });
+
+  const setParent = useMutation({
+    mutationFn: (vars: { id: string; parentId: string | null }) =>
+      api.assets.update(vars.id, { parentId: vars.parentId }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assets"] }),
+  });
+
+  const tree = assets ? buildTree(assets) : new Map<string | null, Asset[]>();
 
   const seedTypes = useMutation({
     mutationFn: async () => {
@@ -101,33 +195,22 @@ export default function Assets() {
                 <th className="px-3 py-2">Type</th>
                 <th className="px-3 py-2">Media</th>
                 <th className="px-3 py-2">Files</th>
+                <th className="px-3 py-2">Parent</th>
               </tr>
             </thead>
             <tbody>
-              {assets?.map((a) => (
-                <tr key={a.id} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="px-3 py-2">
-                    <Link to={`/assets/${a.id}`} className="text-brand-600 hover:underline">
-                      {a.name}
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2">
-                    {a.assetType && (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-xs text-white"
-                        style={{ backgroundColor: a.assetType.color ?? "#64748b" }}
-                      >
-                        {a.assetType.label}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">{a._count?.mediaItems ?? 0}</td>
-                  <td className="px-3 py-2">{a._count?.fileDocuments ?? 0}</td>
-                </tr>
-              ))}
+              {assets && (
+                <AssetTreeRows
+                  parentId={null}
+                  depth={0}
+                  tree={tree}
+                  assets={assets}
+                  onSetParent={(id, parentId) => setParent.mutate({ id, parentId })}
+                />
+              )}
               {!assets?.length && (
                 <tr>
-                  <td colSpan={4} className="px-3 py-4 text-center text-slate-500">
+                  <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
                     No assets yet. Create one to start sorting your archive.
                   </td>
                 </tr>
@@ -163,6 +246,18 @@ export default function Assets() {
               {assetTypes?.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={form.parentId}
+              onChange={(e) => setForm({ ...form, parentId: e.target.value })}
+              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="">No parent asset</option>
+              {assets?.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
                 </option>
               ))}
             </select>

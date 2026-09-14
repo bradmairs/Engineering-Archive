@@ -14,7 +14,9 @@ station, reservoir, pipeline, etc.) and **asset type**.
 - **Frontend** — React/TypeScript (Vite + Tailwind). Dashboard, gallery, a
   map of geotagged assets (Leaflet), a bulk review queue for newly-scanned
   photos, duplicate-file detection, a global search box, an asset browser
-  and a file browser.
+  (with a parent/child tree), a file browser (with drawing revisions), a
+  direct upload page for capturing from a phone, and user/audit-log
+  management.
 - **Storage** — three separate volumes:
   - `MEDIA_ROOT` — your photos/videos (read from your NAS).
   - `FILES_ROOT` — general work files: drawings, reports, spreadsheets (read
@@ -55,6 +57,24 @@ General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
 extension.
 
+### Drawing/document versioning
+
+Two or more `FileDocument`s can be linked as revisions of the same
+underlying drawing — from the **Files** page, "Link to…" on a document lets
+you pick which sibling document (matched by filename, among documents on
+the same asset) it's a revision of; "Label" sets free text like "Rev A" /
+"Issued for Construction"; "History" expands the full revision group inline.
+Revisions are stored flat (every revision points at the same root document,
+not at each other), so looking up "every version of this drawing" is always
+a single lookup regardless of how many revisions exist.
+
+### Asset hierarchy
+
+Assets can nest under a parent (e.g. a Treatment Plant as the parent of its
+own pump stations) — set it from the "Parent asset" dropdown when creating
+an asset, or change it later from the "Parent" column on the **Assets**
+page, which renders the full list as an indented tree.
+
 ### Search
 
 The search box in the top nav (`GET /api/search?q=`) looks across assets
@@ -75,6 +95,40 @@ outlets, weirs, gross pollutant traps), and general infrastructure
 idempotent — safe to click again later, it only adds types you don't
 already have — so it's also how you pick up new ones added in a future
 update.
+
+### Bulk actions & saved searches
+
+The Gallery and Search pages have a "Select" toggle that turns each photo
+into a checkbox — with items selected, a toolbar lets you reassign them all
+to one asset, add a tag to all of them, or delete them all (from the
+archive and the NAS), in one action instead of one item at a time. The
+Files page has the equivalent single-column bulk reassign already built
+into its asset dropdown per row.
+
+Any filter combination on Gallery or Files can be saved by name ("+ Save
+current search") and reapplied later with one click from the sidebar —
+handy for filters you come back to often, like "needs review" or a
+particular asset type.
+
+### Mobile upload
+
+The **Upload** page lets you capture or pick photos/videos straight from
+your phone's browser (`capture="environment"` opens the camera directly on
+mobile) and push them into the archive over your normal login — no need to
+plug in the phone and wait for the next scan. "Attach my current location"
+uses the browser's Geolocation API so GPS-based auto-sorting still applies
+even though there's no EXIF GPS tag from typical browser camera captures.
+Files land under `MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up
+front or leave it for the Review queue.
+
+### Site visit reports
+
+Each asset's detail page has a "Site visit report" form — pick an optional
+date range and add free-text notes, and it generates a PDF (via
+[pdfkit](https://pdfkit.org/)) with your notes on the cover page followed by
+one page per photo in that range, built on demand from whatever's already
+in the archive. Nothing about the report itself is saved — regenerate it
+any time with different notes or a different range.
 
 ## Integrations
 
@@ -171,7 +225,7 @@ in a named Docker volume (`app_data`), independent of the NAS volumes.
 ### 3. First-time setup
 
 1. Log in with the `ADMIN_USERNAME` / `ADMIN_PASSWORD` you set in `.env` —
-   see [Login](#login) below.
+   see [Users & login](#users--login) below.
 2. Go to **Assets**, and click "Add water engineering asset types" to seed
    the default types (Water Treatment Plant, Dam, Reservoir, Pump Station,
    Manhole, and 20+ more) — or add your own.
@@ -180,15 +234,26 @@ in a named Docker volume (`app_data`), independent of the NAS volumes.
 4. Click **Scan media** / **Scan files** on the dashboard (or wait for the
    scheduled scan — see `SCAN_INTERVAL_MINUTES`).
 
-## Login
+## Users & login
 
-The web UI sits behind a single username/password login — there's no
+The web UI sits behind username/password logins — there's no
 self-registration. The first account is created automatically the first
 time the backend starts with an empty user table, from the `ADMIN_USERNAME`
 / `ADMIN_PASSWORD` you set in `.env` (defaults to `admin` / `change-me` —
 change it before exposing this beyond your own LAN). After that first
-account exists, those two variables are ignored; to add more logins or
-change a password later, do it directly against the `User` table.
+account exists, those two variables are ignored.
+
+Every login has the same full access (there's no separate admin/viewer
+role — this is built for a one-person/small-team archive, not a public
+multi-tenant one):
+
+- **Users** page — add a login for each person, or remove one (you can't
+  delete your own login while signed into it, or the last remaining login).
+- **Account** page — change your own password (this also signs out every
+  *other* session for your login) and see/revoke your active sessions.
+- **Audit log** (linked from the Users page) — every reassignment, retag,
+  rename, delete, and user/asset change is recorded with who did it and
+  when.
 
 A session lasts `SESSION_TTL_DAYS` (30 by default) and is stored as an
 `httpOnly` cookie, so it isn't reachable from page scripts. Set
@@ -271,14 +336,14 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `SCAN_ON_STARTUP`             | `true`                       | Run a scan when the backend boots                      |
 | `SCAN_INTERVAL_MINUTES`       | `60`                         | Re-scan on a timer (`0` disables)                       |
 | `ASSET_MATCH_RADIUS_METERS`   | `200`                        | GPS auto-match radius                                   |
-| `ENABLE_GEOCODING`            | `true`                       | Reverse-geocode GPS coordinates via Nominatim           |
+| `ENABLE_GEOCODING`            | `true`                       | Reverse-geocode GPS coordinates via Nominatim (falls back to a bundled offline city dataset when this is `false` or Nominatim is unreachable) |
 | `GEOCODE_USER_AGENT`          | —                             | Required by Nominatim's usage policy — set a contact    |
 | `CORS_ORIGIN`                 | `*`                          | CORS origin allowed to call the API                     |
 | `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
 | `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo/video analysis — see the section above |
 | `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
 | `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Login](#login)          |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | Set `true` only if served over HTTPS                     |
 
@@ -286,23 +351,17 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 
 Roughly in order of value for a one-person/small-team engineering archive:
 
-- **Drawing/document versioning** — track revisions of the same drawing
-  (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
-  files.
-- **Per-user accounts & audit log** — the login is currently a single shared
-  account; separate accounts per person plus a log of who tagged/reassigned
-  what would help once more than one person uses the archive.
-- **Site visit reports** — group a batch of photos + notes from one visit
-  into a shareable report (PDF export).
-- **Mobile-friendly capture flow** — upload directly from a phone in the
-  field (with GPS from the phone) rather than only importing after the
-  fact.
-- **Asset hierarchy view** — the schema already supports parent/child
-  assets (e.g. Treatment Plant → its pump stations); add a tree view once
-  you have a few levels of nesting.
-- **Offline reverse-geocoding** — swap Nominatim for a local dataset if the
-  server won't always have internet access.
+- **Role-based permissions** — every login currently has identical full
+  access; a read-only/viewer role would help once people outside the core
+  team need access.
+- **Persisted site visit reports** — the PDF report is generated fresh each
+  time; saving a snapshot (with its notes) as a record you can look back on
+  would round it out.
 - **Thumbnail/video transcode quality options** and **EXIF-based rotation
   fixes** for oddly-oriented drone/phone footage.
+- **Push/email notifications** — e.g. a daily digest of new items that need
+  review, or an alert when a scan fails.
+- **Two-factor auth / passkeys** — stronger login options than a password
+  alone, for archives exposed beyond a trusted LAN.
 
 Tell me which of these (or anything else) you want next and I'll build it.

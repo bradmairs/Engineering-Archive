@@ -3,16 +3,20 @@ import type {
   ApiKeyCreated,
   Asset,
   AssetType,
+  AuditLogEntry,
+  AuthSession,
   AuthUser,
   DuplicatesResponse,
   FileDocument,
   MediaGeoItem,
   MediaItem,
   Paginated,
+  SavedSearch,
   ScanRun,
   SearchResponse,
   Stats,
   Tag,
+  UserAccount,
 } from "./types";
 
 const BASE = "/api";
@@ -46,6 +50,15 @@ export const api = {
     login: (username: string, password: string) =>
       request<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<void>("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      }),
+    sessions: {
+      list: () => request<AuthSession[]>("/auth/sessions"),
+      revoke: (id: string) => request<void>(`/auth/sessions/${id}`, { method: "DELETE" }),
+    },
   },
 
   media: {
@@ -76,6 +89,12 @@ export const api = {
       request<MediaItem>(`/media/${id}/apply-suggested-name`, { method: "POST" }),
     rename: (id: string, name: string) =>
       request<MediaItem>(`/media/${id}/rename`, { method: "POST", body: JSON.stringify({ name }) }),
+    bulkAssign: (ids: string[], assetId: string | null) =>
+      request<{ count: number }>("/media/bulk-assign", { method: "POST", body: JSON.stringify({ ids, assetId }) }),
+    bulkTag: (ids: string[], tagNames: string[]) =>
+      request<{ count: number }>("/media/bulk-tag", { method: "POST", body: JSON.stringify({ ids, tagNames }) }),
+    bulkDelete: (ids: string[]) =>
+      request<{ count: number }>("/media/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) }),
   },
 
   assets: {
@@ -87,6 +106,8 @@ export const api = {
       request<Asset>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<void>(`/assets/${id}`, { method: "DELETE" }),
     exportUrl: (id: string) => `${BASE}/assets/${id}/export`,
+    reportUrl: (id: string, params: { from?: string; to?: string; notes?: string } = {}) =>
+      `${BASE}/assets/${id}/report${qs(params)}`,
   },
 
   assetTypes: {
@@ -107,9 +128,15 @@ export const api = {
       page?: number;
       pageSize?: number;
     }) => request<Paginated<FileDocument>>(`/files${qs(params)}`),
-    update: (id: string, data: { assetId?: string | null; category?: string; description?: string }) =>
-      request<FileDocument>(`/files/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    update: (
+      id: string,
+      data: { assetId?: string | null; category?: string; description?: string; revisionLabel?: string | null },
+    ) => request<FileDocument>(`/files/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     downloadUrl: (id: string) => `${BASE}/files/${id}/download`,
+    revisions: (id: string) => request<FileDocument[]>(`/files/${id}/revisions`),
+    linkRevision: (id: string, rootId: string) =>
+      request<FileDocument>(`/files/${id}/link-revision`, { method: "POST", body: JSON.stringify({ rootId }) }),
+    unlinkRevision: (id: string) => request<FileDocument>(`/files/${id}/link-revision`, { method: "DELETE" }),
   },
 
   tags: {
@@ -128,5 +155,38 @@ export const api = {
     create: (data: { label: string; scopes: ("read" | "write")[] }) =>
       request<ApiKeyCreated>("/api-keys", { method: "POST", body: JSON.stringify(data) }),
     revoke: (id: string) => request<void>(`/api-keys/${id}`, { method: "DELETE" }),
+  },
+
+  users: {
+    list: () => request<UserAccount[]>("/users"),
+    create: (username: string, password: string) =>
+      request<UserAccount>("/users", { method: "POST", body: JSON.stringify({ username, password }) }),
+    remove: (id: string) => request<void>(`/users/${id}`, { method: "DELETE" }),
+  },
+
+  auditLog: {
+    list: (params: { targetType?: string; targetId?: string; page?: number; pageSize?: number } = {}) =>
+      request<Paginated<AuditLogEntry>>(`/audit-log${qs(params)}`),
+  },
+
+  savedSearches: {
+    list: (scope: string) => request<SavedSearch[]>(`/saved-searches${qs({ scope })}`),
+    create: (name: string, scope: string, params: Record<string, unknown>) =>
+      request<SavedSearch>("/saved-searches", { method: "POST", body: JSON.stringify({ name, scope, params }) }),
+    remove: (id: string) => request<void>(`/saved-searches/${id}`, { method: "DELETE" }),
+  },
+
+  upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (opts.assetId) form.append("assetId", opts.assetId);
+    if (opts.latitude !== undefined) form.append("latitude", String(opts.latitude));
+    if (opts.longitude !== undefined) form.append("longitude", String(opts.longitude));
+    const res = await fetch(`${BASE}/upload`, { method: "POST", body: form });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`${res.status} ${res.statusText}: ${body}`);
+    }
+    return res.json() as Promise<MediaItem>;
   },
 };

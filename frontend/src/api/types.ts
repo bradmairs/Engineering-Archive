@@ -4,6 +4,38 @@ export interface AuthUser {
   username: string;
 }
 
+export interface AuthSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface UserAccount {
+  id: string;
+  username: string;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  userId: string | null;
+  username: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface SavedSearch {
+  id: string;
+  name: string;
+  scope: string;
+  params: string;
+  createdAt: string;
+}
+
 export interface AssetType {
   id: string;
   key: string;
@@ -102,6 +134,8 @@ export interface FileDocument {
   modifiedAt: string;
   assetId: string | null;
   asset?: Asset | null;
+  revisionLabel: string | null;
+  revisionOfId: string | null;
 }
 
 export interface Paginated<T> {

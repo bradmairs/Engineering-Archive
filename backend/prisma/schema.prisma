@@ -139,8 +139,19 @@ model FileDocument {
   assetId String?
   asset   Asset?  @relation(fields: [assetId], references: [id])
 
+  // Drawing/document versioning: all revisions of the same document point at
+  // the same root (the first one uploaded), so "every revision" is a single
+  // flat lookup instead of walking a chain. The root's own revisionOfId is
+  // null. revisionLabel is free text (e.g. "Rev A", "Rev B", "Issued for
+  // Construction").
+  revisionLabel String?
+  revisionOfId  String?
+  revisionOf    FileDocument?  @relation("FileRevisions", fields: [revisionOfId], references: [id])
+  revisions     FileDocument[] @relation("FileRevisions")
+
   @@index([assetId])
   @@index([category])
+  @@index([revisionOfId])
 }
 
 model GeocodeCache {
@@ -189,6 +200,34 @@ model Session {
   expiresAt DateTime
 
   @@index([userId])
+}
+
+// Who did what — one row per tagging/reassignment/deletion/etc. username is
+// denormalized so the trail survives the User row itself being deleted.
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  username   String
+  action     String // e.g. "media.delete", "asset.create", "user.create"
+  targetType String // "MediaItem" | "Asset" | "AssetType" | "FileDocument" | "User"
+  targetId   String?
+  detail     String? // JSON blob of extra context (e.g. { fileName, from, to })
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+}
+
+// A named, reusable filter for the Gallery/Files/Search list views — just
+// the query-string params of that page, replayed on demand.
+model SavedSearch {
+  id        String   @id @default(cuid())
+  name      String
+  scope     String // "media" | "files" — which page/list this applies to
+  params    String // JSON blob of the filter params (querystring-shaped)
+  createdAt DateTime @default(now())
+
+  @@index([scope])
 }
 
 model ScanRun {

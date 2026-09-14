@@ -1,10 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import BulkMediaActionsBar from "../components/BulkMediaActionsBar";
 import MediaCard from "../components/MediaCard";
 
 export default function Gallery() {
   const [params, setParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const assetId = params.get("assetId") ?? undefined;
   const assetTypeId = params.get("assetTypeId") ?? undefined;
@@ -15,10 +20,25 @@ export default function Gallery() {
   const page = Number(params.get("page") ?? 1);
 
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
+  const { data: savedSearches } = useQuery({
+    queryKey: ["saved-searches", "media"],
+    queryFn: () => api.savedSearches.list("media"),
+  });
   const { data, isLoading } = useQuery({
     queryKey: ["media", { assetId, assetTypeId, kind, unassigned, needsReview, q, page }],
     queryFn: () =>
       api.media.list({ assetId, assetTypeId, kind, unassigned, needsReview, q, page, pageSize: 48 }),
+  });
+
+  const saveSearch = useMutation({
+    mutationFn: (name: string) =>
+      api.savedSearches.create(name, "media", { assetId, assetTypeId, kind, unassigned, needsReview, q }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "media"] }),
+  });
+
+  const removeSavedSearch = useMutation({
+    mutationFn: (id: string) => api.savedSearches.remove(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "media"] }),
   });
 
   function updateParam(key: string, value: string | undefined) {
@@ -27,6 +47,24 @@ export default function Gallery() {
     else next.delete(key);
     next.delete("page");
     setParams(next);
+  }
+
+  function applySavedSearch(paramsJson: string) {
+    const parsed = JSON.parse(paramsJson) as Record<string, string | boolean | undefined>;
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(parsed)) {
+      if (value !== undefined && value !== false && value !== "") next.set(key, String(value));
+    }
+    setParams(next);
+  }
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -92,19 +130,79 @@ export default function Gallery() {
           />
           Needs review
         </label>
+
+        <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Saved searches</span>
+            <button
+              onClick={() => {
+                const name = window.prompt("Name this search");
+                if (name?.trim()) saveSearch.mutate(name.trim());
+              }}
+              className="text-xs text-brand-600 hover:underline"
+            >
+              + Save current
+            </button>
+          </div>
+          <ul className="space-y-1">
+            {savedSearches?.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-1 text-xs">
+                <button onClick={() => applySavedSearch(s.params)} className="truncate text-left hover:underline">
+                  {s.name}
+                </button>
+                <button
+                  onClick={() => removeSavedSearch.mutate(s.id)}
+                  className="shrink-0 text-slate-400 hover:text-red-600"
+                  title="Remove"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+            {!savedSearches?.length && <li className="text-xs text-slate-400">None yet.</li>}
+          </ul>
+        </div>
       </aside>
 
       <div className="flex-1">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-sm text-slate-500">{data ? `${data.total} items` : ""}</span>
+          <button
+            onClick={() => {
+              setSelectMode((v) => !v);
+              setSelected(new Set());
+            }}
+            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            {selectMode ? "Cancel select" : "Select"}
+          </button>
+        </div>
+
+        {selectMode && (
+          <BulkMediaActionsBar
+            selectedIds={[...selected]}
+            onClear={() => {
+              setSelected(new Set());
+              setSelectMode(false);
+            }}
+          />
+        )}
+
         {isLoading ? (
           <p className="text-slate-500">Loading…</p>
         ) : !data?.items.length ? (
           <p className="text-slate-500">No media found for these filters.</p>
         ) : (
           <>
-            <div className="mb-3 text-sm text-slate-500">{data.total} items</div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
               {data.items.map((item) => (
-                <MediaCard key={item.id} item={item} />
+                <MediaCard
+                  key={item.id}
+                  item={item}
+                  selectable={selectMode}
+                  selected={selected.has(item.id)}
+                  onToggleSelect={toggleSelect}
+                />
               ))}
             </div>
             {totalPages > 1 && (
