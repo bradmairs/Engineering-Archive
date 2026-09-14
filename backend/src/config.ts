@@ -37,6 +37,16 @@ export const config = {
 
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
 
+  // WebUI login. The first account is bootstrapped from these on startup if
+  // no users exist yet (see services/bootstrapAdmin.ts) — leave unset after
+  // that, it's only consulted while the User table is empty.
+  adminUsername: process.env.ADMIN_USERNAME ?? "",
+  adminPassword: process.env.ADMIN_PASSWORD ?? "",
+  sessionTtlDays: Number(process.env.SESSION_TTL_DAYS ?? 30),
+  // Only mark the session cookie Secure when actually served over HTTPS —
+  // this app is commonly self-hosted on a plain-HTTP LAN.
+  cookieSecure: bool(process.env.COOKIE_SECURE, false),
+
   // Optional local vision-model analysis (see services/aiAnalysis.ts) —
   // off unless explicitly enabled, since it requires a reachable Ollama
   // instance with a vision-capable model pulled.

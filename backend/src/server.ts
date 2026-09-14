@@ -1,9 +1,11 @@
+import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import Fastify from "fastify";
 import { config } from "./config.js";
 import apiKeyRoutes from "./routes/apiKeys.js";
 import assetRoutes from "./routes/assets.js";
+import authRoutes from "./routes/auth.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
 import ingestRoutes from "./routes/ingest.js";
@@ -13,6 +15,8 @@ import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
+import { ensureAdminUser } from "./services/bootstrapAdmin.js";
+import { requireAuth } from "./services/passwordAuth.js";
 import { startScan } from "./services/scanner.js";
 
 const app = Fastify({
@@ -21,22 +25,34 @@ const app = Fastify({
   },
 });
 
-await app.register(cors, { origin: config.corsOrigin });
+await app.register(cors, { origin: config.corsOrigin, credentials: true });
+await app.register(cookie);
 await app.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
 
-await app.register(mediaRoutes);
-await app.register(assetRoutes);
-await app.register(fileRoutes);
-await app.register(tagRoutes);
-await app.register(scanRoutes);
-await app.register(statsRoutes);
-await app.register(apiKeyRoutes);
+await app.register(authRoutes);
+
+// Routes behind the WebUI login. External integrations (SirisAI, APD) don't
+// have a browser session — they authenticate with their own API key and
+// live outside this group (external/ingest/openapi, below).
+await app.register(async (protectedApp) => {
+  protectedApp.addHook("preHandler", requireAuth);
+  await protectedApp.register(mediaRoutes);
+  await protectedApp.register(assetRoutes);
+  await protectedApp.register(fileRoutes);
+  await protectedApp.register(tagRoutes);
+  await protectedApp.register(scanRoutes);
+  await protectedApp.register(statsRoutes);
+  await protectedApp.register(apiKeyRoutes);
+  await protectedApp.register(searchRoutes);
+});
+
 await app.register(externalRoutes);
 await app.register(ingestRoutes);
 await app.register(openapiRoutes);
-await app.register(searchRoutes);
 
 app.get("/api/health", async () => ({ ok: true }));
+
+await ensureAdminUser(app.log);
 
 app.listen({ port: config.port, host: "0.0.0.0" }).then(() => {
   app.log.info(`Engineering Archive API listening on :${config.port}`);

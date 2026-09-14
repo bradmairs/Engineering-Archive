@@ -1,5 +1,9 @@
 export type MediaKind = "PHOTO" | "VIDEO";
 
+export interface AuthUser {
+  username: string;
+}
+
 export interface AssetType {
   id: string;
   key: string;

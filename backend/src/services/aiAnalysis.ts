@@ -108,16 +108,18 @@ export async function analyzeMediaItem(
   }
 
   const suggestedAssetId = currentAssetName ? null : matchAsset(description, candidates);
-  const assetSlug = slugify(
-    currentAssetName ?? candidates.find((c) => c.id === suggestedAssetId)?.name ?? "unsorted",
-    4,
-    30,
-  );
+  const resolvedAssetName =
+    currentAssetName ?? candidates.find((c) => c.id === suggestedAssetId)?.name ?? null;
+  const assetSlug = resolvedAssetName ? slugify(resolvedAssetName, 4, 30) : null;
   const descriptionSlug = slugify(description, 6, 50) || "photo";
   const when = capturedAt ?? new Date();
   const datePart = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
   const timePart = `${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}`;
-  const suggestedName = `${datePart}_${timePart}_${assetSlug}_${descriptionSlug}${fileExt.toLowerCase()}`;
+  // No "unsorted" placeholder when there's no asset match yet — the item still
+  // needs review/sorting regardless, so the segment is just omitted.
+  const suggestedName = [datePart, timePart, assetSlug, descriptionSlug]
+    .filter(Boolean)
+    .join("_") + fileExt.toLowerCase();
 
   return { description, suggestedName, suggestedAssetId };
 }

@@ -3,6 +3,7 @@ import type {
   ApiKeyCreated,
   Asset,
   AssetType,
+  AuthUser,
   DuplicatesResponse,
   FileDocument,
   MediaGeoItem,
@@ -39,6 +40,13 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
 export const api = {
   stats: () => request<Stats>("/stats"),
   search: (q: string) => request<SearchResponse>(`/search${qs({ q })}`),
+
+  auth: {
+    me: () => request<AuthUser>("/auth/me"),
+    login: (username: string, password: string) =>
+      request<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+    logout: () => request<void>("/auth/logout", { method: "POST" }),
+  },
 
   media: {
     list: (params: {

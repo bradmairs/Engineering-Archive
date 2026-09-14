@@ -12,7 +12,7 @@ const links = [
   { to: "/integrations", label: "Integrations" },
 ];
 
-export default function NavBar() {
+export default function NavBar({ username, onLogout }: { username: string; onLogout: () => void }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
 
@@ -46,21 +46,32 @@ export default function NavBar() {
             </NavLink>
           ))}
         </nav>
-        <form onSubmit={submitSearch} className="ml-auto flex gap-1">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search assets, photos, files…"
-            className="w-56 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-          />
-          <button
-            type="submit"
-            className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
-          >
-            Search
-          </button>
-        </form>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <form onSubmit={submitSearch} className="flex gap-1">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search assets, photos, files…"
+              className="w-56 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+            >
+              Search
+            </button>
+          </form>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-slate-500">{username}</span>
+            <button
+              onClick={onLogout}
+              className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Log out
+            </button>
+          </div>
+        </div>
       </div>
     </header>
   );
