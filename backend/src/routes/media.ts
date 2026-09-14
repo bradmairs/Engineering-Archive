@@ -4,6 +4,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { logAction } from "../services/audit.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { mimeForExt } from "../utils/mime.js";
 
@@ -153,12 +154,21 @@ export default async function mediaRoutes(app: FastifyInstance) {
         },
       });
 
+      if (assetId !== undefined && assetId !== item.assetId) {
+        await logAction(req, "media.reassign", "MediaItem", item.id, {
+          fileName: item.fileName,
+          fromAssetId: item.assetId,
+          toAssetId: assetId,
+        });
+      }
+
       if (tagNames) {
         await prisma.mediaTag.deleteMany({ where: { mediaItemId: req.params.id } });
         for (const name of tagNames) {
           const tag = await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
           await prisma.mediaTag.create({ data: { mediaItemId: req.params.id, tagId: tag.id } });
         }
+        await logAction(req, "media.retag", "MediaItem", item.id, { fileName: item.fileName, tagNames });
       }
 
       return prisma.mediaItem.findUnique({
@@ -167,6 +177,58 @@ export default async function mediaRoutes(app: FastifyInstance) {
       });
     },
   );
+
+  /** Reassigns a batch of items to one asset (or unassigns them) in one call, from Gallery/Search multi-select. */
+  app.post<{ Body: { ids?: string[]; assetId?: string | null } }>("/api/media/bulk-assign", async (req, reply) => {
+    const { ids, assetId } = req.body ?? {};
+    if (!ids?.length) return reply.code(400).send({ error: "ids required" });
+
+    const { count } = await prisma.mediaItem.updateMany({
+      where: { id: { in: ids } },
+      data: { assetId, needsReview: false },
+    });
+    await logAction(req, "media.bulk-assign", "MediaItem", null, { count, ids, assetId });
+    return { count };
+  });
+
+  /** Adds one or more tags (union, doesn't remove existing ones) to a batch of items. */
+  app.post<{ Body: { ids?: string[]; tagNames?: string[] } }>("/api/media/bulk-tag", async (req, reply) => {
+    const { ids, tagNames } = req.body ?? {};
+    if (!ids?.length || !tagNames?.length) return reply.code(400).send({ error: "ids and tagNames required" });
+
+    const tags = await Promise.all(
+      tagNames.map((name) => prisma.tag.upsert({ where: { name }, create: { name }, update: {} })),
+    );
+    for (const id of ids) {
+      for (const tag of tags) {
+        await prisma.mediaTag
+          .create({ data: { mediaItemId: id, tagId: tag.id } })
+          .catch(() => undefined); // already tagged — composite PK collision is expected, not an error
+      }
+    }
+    await logAction(req, "media.bulk-tag", "MediaItem", null, { count: ids.length, ids, tagNames });
+    return { count: ids.length };
+  });
+
+  /** Deletes a batch of items (DB row + original file + thumbnail), same semantics as the single-item DELETE. */
+  app.post<{ Body: { ids?: string[] } }>("/api/media/bulk-delete", async (req, reply) => {
+    const { ids } = req.body ?? {};
+    if (!ids?.length) return reply.code(400).send({ error: "ids required" });
+
+    const items = await prisma.mediaItem.findMany({ where: { id: { in: ids } } });
+    for (const item of items) {
+      await fs.unlink(path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
+      if (item.thumbnailPath) {
+        await fs.unlink(path.join(config.thumbnailDir, item.thumbnailPath)).catch(() => undefined);
+      }
+    }
+    await prisma.mediaItem.deleteMany({ where: { id: { in: items.map((i) => i.id) } } });
+    await logAction(req, "media.bulk-delete", "MediaItem", null, {
+      count: items.length,
+      fileNames: items.map((i) => i.fileName),
+    });
+    return { count: items.length };
+  });
 
   /** Manually (re-)runs local vision-model analysis for one item, regardless of prior state. */
   app.post<{ Params: { id: string } }>("/api/media/:id/analyze", async (req, reply) => {
@@ -214,7 +276,9 @@ export default async function mediaRoutes(app: FastifyInstance) {
     if (!item) return reply.code(404).send({ error: "not found" });
     if (!item.aiSuggestedName) return reply.code(400).send({ error: "no suggested name available" });
 
-    return renameMediaFile(item, item.aiSuggestedName);
+    const updated = await renameMediaFile(item, item.aiSuggestedName);
+    await logAction(req, "media.rename", "MediaItem", item.id, { from: item.fileName, to: updated.fileName });
+    return updated;
   });
 
   /**
@@ -234,7 +298,9 @@ export default async function mediaRoutes(app: FastifyInstance) {
     if (!sanitized) return reply.code(400).send({ error: "name cannot be empty" });
 
     const ext = path.extname(item.relPath);
-    return renameMediaFile(item, `${sanitized}${ext}`);
+    const updated = await renameMediaFile(item, `${sanitized}${ext}`);
+    await logAction(req, "media.rename", "MediaItem", item.id, { from: item.fileName, to: updated.fileName });
+    return updated;
   });
 
   app.get<{ Params: { id: string } }>("/api/media/:id/thumbnail", async (req, reply) => {
@@ -299,6 +365,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
       await fs.unlink(path.join(config.thumbnailDir, item.thumbnailPath)).catch(() => undefined);
     }
     await prisma.mediaItem.delete({ where: { id: item.id } });
+    await logAction(req, "media.delete", "MediaItem", item.id, { fileName: item.fileName, relPath: item.relPath });
     return reply.code(204).send();
   });
 }

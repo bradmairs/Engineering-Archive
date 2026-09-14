@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { logAction } from "../services/audit.js";
 
 async function exists(absPath: string): Promise<boolean> {
   return fs
@@ -69,6 +70,7 @@ export default async function assetRoutes(app: FastifyInstance) {
 
   app.post<{ Body: AssetBody }>("/api/assets", async (req, reply) => {
     const asset = await prisma.asset.create({ data: req.body });
+    await logAction(req, "asset.create", "Asset", asset.id, { name: asset.name });
     return reply.code(201).send(asset);
   });
 
@@ -77,7 +79,9 @@ export default async function assetRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
       if (!asset) return reply.code(404).send({ error: "not found" });
-      return prisma.asset.update({ where: { id: req.params.id }, data: req.body });
+      const updated = await prisma.asset.update({ where: { id: req.params.id }, data: req.body });
+      await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes: req.body });
+      return updated;
     },
   );
 
@@ -85,6 +89,7 @@ export default async function assetRoutes(app: FastifyInstance) {
     const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
     if (!asset) return reply.code(404).send({ error: "not found" });
     await prisma.asset.delete({ where: { id: req.params.id } });
+    await logAction(req, "asset.delete", "Asset", asset.id, { name: asset.name });
     return reply.code(204).send();
   });
 
@@ -151,6 +156,7 @@ export default async function assetRoutes(app: FastifyInstance) {
     // so the caller can warn before that happens instead of finding out after.
     const unassignedCount = await prisma.asset.count({ where: { assetTypeId: req.params.id } });
     await prisma.assetType.delete({ where: { id: req.params.id } });
+    await logAction(req, "asset-type.delete", "AssetType", existing.id, { label: existing.label, unassignedCount });
     return { unassignedCount };
   });
 }

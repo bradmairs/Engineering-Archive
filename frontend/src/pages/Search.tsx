@@ -1,18 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import BulkMediaActionsBar from "../components/BulkMediaActionsBar";
 import MediaCard from "../components/MediaCard";
 import { formatBytes, formatDate } from "../lib/format";
 
 export default function Search() {
   const [params] = useSearchParams();
   const q = params.get("q") ?? "";
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const { data, isLoading } = useQuery({
     queryKey: ["search", q],
     queryFn: () => api.search(q),
     enabled: q.length > 0,
   });
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const totalResults = (data?.assets.length ?? 0) + (data?.media.length ?? 0) + (data?.files.length ?? 0);
 
@@ -59,12 +72,36 @@ export default function Search() {
 
           {data!.media.length > 0 && (
             <section>
-              <h2 className="mb-3 text-sm font-semibold text-slate-500">
-                Media ({data!.media.length})
-              </h2>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-500">Media ({data!.media.length})</h2>
+                <button
+                  onClick={() => {
+                    setSelectMode((v) => !v);
+                    setSelected(new Set());
+                  }}
+                  className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  {selectMode ? "Cancel select" : "Select"}
+                </button>
+              </div>
+              {selectMode && (
+                <BulkMediaActionsBar
+                  selectedIds={[...selected]}
+                  onClear={() => {
+                    setSelected(new Set());
+                    setSelectMode(false);
+                  }}
+                />
+              )}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {data!.media.map((item) => (
-                  <MediaCard key={item.id} item={item} />
+                  <MediaCard
+                    key={item.id}
+                    item={item}
+                    selectable={selectMode}
+                    selected={selected.has(item.id)}
+                    onToggleSelect={toggleSelect}
+                  />
                 ))}
               </div>
             </section>

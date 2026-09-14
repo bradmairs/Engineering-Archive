@@ -1,15 +1,17 @@
 import { type FormEvent, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 const links = [
   { to: "/", label: "Dashboard", end: true },
   { to: "/gallery", label: "Gallery" },
   { to: "/map", label: "Map" },
   { to: "/review", label: "Review" },
+  { to: "/upload", label: "Upload" },
   { to: "/assets", label: "Assets" },
   { to: "/files", label: "Files" },
   { to: "/duplicates", label: "Duplicates" },
   { to: "/integrations", label: "Integrations" },
+  { to: "/users", label: "Users" },
 ];
 
 export default function NavBar({ username, onLogout }: { username: string; onLogout: () => void }) {
@@ -63,7 +65,9 @@ export default function NavBar({ username, onLogout }: { username: string; onLog
             </button>
           </form>
           <div className="flex items-center gap-2 text-sm">
-            <span className="text-slate-500">{username}</span>
+            <Link to="/account" className="text-slate-500 hover:text-brand-600 hover:underline">
+              {username}
+            </Link>
             <button
               onClick={onLogout}
               className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"

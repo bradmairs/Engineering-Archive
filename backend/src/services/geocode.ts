@@ -1,3 +1,4 @@
+import { getNearestCity } from "offline-geocode-city";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 
@@ -22,11 +23,30 @@ export interface GeocodeResult {
   address: string | null;
 }
 
+/**
+ * Nearest-city lookup from a small bundled offline dataset (no network
+ * call) — used when online geocoding is disabled or unreachable. Only gives
+ * a city/country, not a street address, but that's still far more useful
+ * than nothing for a server that won't always have internet access.
+ */
+function offlineReverseGeocode(lat: number, lon: number): GeocodeResult | null {
+  try {
+    const city = getNearestCity(lat, lon);
+    if (!city) return null;
+    return {
+      locationName: city.cityName,
+      address: `${city.cityName}, ${city.countryName} (approximate — offline lookup)`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function reverseGeocode(
   lat: number,
   lon: number,
 ): Promise<GeocodeResult | null> {
-  if (!config.enableGeocoding) return null;
+  if (!config.enableGeocoding) return offlineReverseGeocode(lat, lon);
 
   const latRounded = round(lat);
   const lonRounded = round(lon);
@@ -48,7 +68,7 @@ export async function reverseGeocode(
     const res = await fetch(url, {
       headers: { "User-Agent": config.geocodeUserAgent },
     });
-    if (!res.ok) return null;
+    if (!res.ok) return offlineReverseGeocode(lat, lon);
 
     const data = (await res.json()) as {
       display_name?: string;
@@ -64,6 +84,9 @@ export async function reverseGeocode(
       address: data.display_name ?? null,
     };
 
+    // Only genuine Nominatim results are cached — an offline fallback result
+    // is cheap enough to recompute every time, and never caching it means a
+    // later online lookup for the same spot isn't blocked by a stale entry.
     await prisma.geocodeCache.upsert({
       where: { latRounded_lonRounded: { latRounded, lonRounded } },
       create: { latRounded, lonRounded, ...result },
@@ -72,6 +95,7 @@ export async function reverseGeocode(
 
     return result;
   } catch {
-    return null;
+    // Nominatim unreachable (offline server, DNS failure, timeout, etc.)
+    return offlineReverseGeocode(lat, lon);
   }
 }

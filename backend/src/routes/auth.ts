@@ -4,7 +4,9 @@ import { prisma } from "../db.js";
 import {
   SESSION_COOKIE,
   generateSessionToken,
+  hashPassword,
   hashSessionToken,
+  requireAuth,
   sessionCookieOptions,
   verifyPassword,
 } from "../services/passwordAuth.js";
@@ -61,4 +63,78 @@ export default async function authRoutes(app: FastifyInstance) {
 
     return { username: session.user.username };
   });
+
+  app.post<{ Body: { currentPassword?: string; newPassword?: string } }>(
+    "/api/auth/change-password",
+    { preHandler: requireAuth },
+    async (req, reply) => {
+      const { currentPassword, newPassword } = req.body ?? {};
+      if (!currentPassword || !newPassword) {
+        reply.code(400).send({ error: "Current and new password required" });
+        return;
+      }
+      if (newPassword.length < 8) {
+        reply.code(400).send({ error: "New password must be at least 8 characters" });
+        return;
+      }
+
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+      if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+        reply.code(401).send({ error: "Current password is incorrect" });
+        return;
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+      await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+
+      // Rotating the password invalidates every other session — only the
+      // one making this request (identified below) is kept signed in.
+      const currentRaw = req.cookies[SESSION_COOKIE];
+      await prisma.session.deleteMany({
+        where: { userId: user.id, tokenHash: { not: currentRaw ? hashSessionToken(currentRaw) : "" } },
+      });
+
+      reply.code(204).send();
+    },
+  );
+
+  app.get("/api/auth/sessions", { preHandler: requireAuth }, async (req) => {
+    const currentRaw = req.cookies[SESSION_COOKIE];
+    const currentHash = currentRaw ? hashSessionToken(currentRaw) : null;
+
+    const sessions = await prisma.session.findMany({
+      where: { userId: req.user!.id, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return sessions.map((s) => ({
+      id: s.id,
+      createdAt: s.createdAt,
+      expiresAt: s.expiresAt,
+      current: s.tokenHash === currentHash,
+    }));
+  });
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/auth/sessions/:id",
+    { preHandler: requireAuth },
+    async (req, reply) => {
+      const session = await prisma.session.findUnique({ where: { id: req.params.id } });
+      if (!session || session.userId !== req.user!.id) {
+        reply.code(404).send({ error: "Session not found" });
+        return;
+      }
+
+      await prisma.session.delete({ where: { id: session.id } });
+
+      // Revoking the session you're currently using should also log this
+      // browser out — clear its cookie rather than leaving a dead one.
+      const currentRaw = req.cookies[SESSION_COOKIE];
+      if (currentRaw && hashSessionToken(currentRaw) === session.tokenHash) {
+        reply.clearCookie(SESSION_COOKIE, { path: "/" });
+      }
+
+      reply.code(204).send();
+    },
+  );
 }
