@@ -6,6 +6,7 @@ import { api } from "../api/client";
 const DEFAULT_ASSET_TYPES = [
   // Water supply / distribution (blue family)
   { key: "water-treatment-plant", label: "Water Treatment Plant", color: "#1d4ed8" },
+  { key: "dam", label: "Dam", color: "#1e40af" },
   { key: "reservoir", label: "Reservoir / Storage Tank", color: "#0284c7" },
   { key: "elevated-tank", label: "Water Tower / Elevated Tank", color: "#0ea5e9" },
   { key: "pump-station-water", label: "Pump Station (Water)", color: "#2563eb" },

@@ -170,14 +170,35 @@ in a named Docker volume (`app_data`), independent of the NAS volumes.
 
 ### 3. First-time setup
 
-1. Open the app, go to **Assets**, and click "Add common water utility
-   types" to seed asset types (Pump Station, Reservoir, Treatment Plant,
-   Pipeline, Valve Chamber, Meter, Manhole/Pit, Bridge/Culvert) — or add
-   your own.
-2. Create an asset for each site, matching the folder name you use on the
+1. Log in with the `ADMIN_USERNAME` / `ADMIN_PASSWORD` you set in `.env` —
+   see [Login](#login) below.
+2. Go to **Assets**, and click "Add water engineering asset types" to seed
+   the default types (Water Treatment Plant, Dam, Reservoir, Pump Station,
+   Manhole, and 20+ more) — or add your own.
+3. Create an asset for each site, matching the folder name you use on the
    NAS where possible, and set lat/lon if you know it.
-3. Click **Scan media** / **Scan files** on the dashboard (or wait for the
+4. Click **Scan media** / **Scan files** on the dashboard (or wait for the
    scheduled scan — see `SCAN_INTERVAL_MINUTES`).
+
+## Login
+
+The web UI sits behind a single username/password login — there's no
+self-registration. The first account is created automatically the first
+time the backend starts with an empty user table, from the `ADMIN_USERNAME`
+/ `ADMIN_PASSWORD` you set in `.env` (defaults to `admin` / `change-me` —
+change it before exposing this beyond your own LAN). After that first
+account exists, those two variables are ignored; to add more logins or
+change a password later, do it directly against the `User` table.
+
+A session lasts `SESSION_TTL_DAYS` (30 by default) and is stored as an
+`httpOnly` cookie, so it isn't reachable from page scripts. Set
+`COOKIE_SECURE=true` only if you put this behind HTTPS — over plain HTTP
+(the common case for a LAN-only deployment) it must stay `false` or browsers
+will refuse to send the cookie at all.
+
+The external integrations (SirisAI, the APD project-management app) are
+unaffected — they authenticate with their own API key (see
+[Integrations](#integrations)), not this login.
 
 ## AI photo/video analysis (optional)
 
@@ -192,7 +213,8 @@ they're scanned in:
   for the thumbnail, so it's only ever a snapshot of one moment, not the
   whole clip.
 - A standardized filename suggestion:
-  `YYYY-MM-DD_HHmmss_<asset-or-unsorted>_<short-description>.jpg`.
+  `YYYY-MM-DD_HHmmss_<asset>_<short-description>.jpg` (the asset segment is
+  omitted when nothing's matched yet — the item still needs review either way).
 - For items the GPS/folder matcher couldn't place, a best-guess existing
   asset match based on keyword overlap between the description and asset
   names.
@@ -228,7 +250,7 @@ Requires Node 20+.
 # Backend
 cd backend
 npm install
-cp .env.example .env   # point MEDIA_ROOT/FILES_ROOT at local test folders
+cp .env.example .env   # point MEDIA_ROOT/FILES_ROOT at local test folders, set ADMIN_USERNAME/ADMIN_PASSWORD
 npx prisma migrate dev
 npm run dev             # http://localhost:4000
 
@@ -256,6 +278,9 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo/video analysis — see the section above |
 | `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
 | `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Login](#login)          |
+| `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
+| `COOKIE_SECURE`               | `false`                      | Set `true` only if served over HTTPS                     |
 
 ## Suggested features to build next
 
@@ -264,8 +289,9 @@ Roughly in order of value for a one-person/small-team engineering archive:
 - **Drawing/document versioning** — track revisions of the same drawing
   (e.g. `P&ID-001 rev A/B/C`) as a linked history rather than unrelated
   files.
-- **User accounts & audit log** — who tagged/reassigned what, useful once
-  more than one person uses the archive.
+- **Per-user accounts & audit log** — the login is currently a single shared
+  account; separate accounts per person plus a log of who tagged/reassigned
+  what would help once more than one person uses the archive.
 - **Site visit reports** — group a batch of photos + notes from one visit
   into a shareable report (PDF export).
 - **Mobile-friendly capture flow** — upload directly from a phone in the
