@@ -11,29 +11,61 @@ import {
   verifyPassword,
 } from "../services/passwordAuth.js";
 
+/**
+ * Records a login attempt to the audit log. Separate from services/audit.ts's
+ * logAction() because that reads request.user, which doesn't exist yet at
+ * login time — the "who" here is the *attempted* username, not an
+ * authenticated identity, and for a failed attempt it may not correspond to
+ * a real account at all. Best-effort so a logging failure never blocks login.
+ */
+async function logLoginAttempt(success: boolean, attemptedUsername: string, ip: string, userId: string | null) {
+  await prisma.auditLog
+    .create({
+      data: {
+        userId,
+        username: attemptedUsername,
+        action: success ? "auth.login-success" : "auth.login-failed",
+        targetType: "User",
+        targetId: userId,
+        detail: JSON.stringify({ ip }),
+      },
+    })
+    .catch(() => undefined);
+}
+
 export default async function authRoutes(app: FastifyInstance) {
-  app.post<{ Body: { username?: string; password?: string } }>("/api/auth/login", async (req, reply) => {
-    const { username, password } = req.body ?? {};
-    if (!username || !password) {
-      reply.code(400).send({ error: "Username and password required" });
-      return;
-    }
+  app.post<{ Body: { username?: string; password?: string } }>(
+    "/api/auth/login",
+    // Much tighter than the app-wide default (see server.ts) — this is the
+    // actual brute-force defense, keyed by client IP (trustProxy: true).
+    { config: { rateLimit: { max: config.loginRateLimitMax, timeWindow: config.loginRateLimitWindow } } },
+    async (req, reply) => {
+      const { username, password } = req.body ?? {};
+      if (!username || !password) {
+        reply.code(400).send({ error: "Username and password required" });
+        return;
+      }
 
-    const user = await prisma.user.findUnique({ where: { username } });
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
-      reply.code(401).send({ error: "Invalid username or password" });
-      return;
-    }
+      const user = await prisma.user.findUnique({ where: { username } });
+      const valid = user ? await verifyPassword(password, user.passwordHash) : false;
 
-    const token = generateSessionToken();
-    const expiresAt = new Date(Date.now() + config.sessionTtlDays * 24 * 60 * 60 * 1000);
-    await prisma.session.create({
-      data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt },
-    });
+      if (!user || !valid) {
+        await logLoginAttempt(false, username, req.ip, null);
+        reply.code(401).send({ error: "Invalid username or password" });
+        return;
+      }
 
-    reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
-    return { username: user.username };
-  });
+      const token = generateSessionToken();
+      const expiresAt = new Date(Date.now() + config.sessionTtlDays * 24 * 60 * 60 * 1000);
+      await prisma.session.create({
+        data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt },
+      });
+
+      await logLoginAttempt(true, username, req.ip, user.id);
+      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
+      return { username: user.username };
+    },
+  );
 
   app.post("/api/auth/logout", async (req, reply) => {
     const raw = req.cookies[SESSION_COOKIE];

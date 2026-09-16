@@ -14,8 +14,13 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
     try {
       await api.auth.login(username, password);
       onSuccess();
-    } catch {
-      setError("Invalid username or password.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      setError(
+        message.startsWith("429")
+          ? "Too many attempts. Please wait a few minutes and try again."
+          : "Invalid username or password.",
+      );
     } finally {
       setPending(false);
     }

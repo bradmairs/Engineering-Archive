@@ -252,8 +252,9 @@ multi-tenant one):
 - **Account** page — change your own password (this also signs out every
   *other* session for your login) and see/revoke your active sessions.
 - **Audit log** (linked from the Users page) — every reassignment, retag,
-  rename, delete, and user/asset change is recorded with who did it and
-  when.
+  rename, delete, user/asset change, and login attempt (successful or
+  failed, with the source IP) is recorded with who did it and when. Failed
+  logins are highlighted so a brute-force attempt is easy to spot.
 
 A session lasts `SESSION_TTL_DAYS` (30 by default) and is stored as an
 `httpOnly` cookie, so it isn't reachable from page scripts. Set
@@ -264,6 +265,49 @@ will refuse to send the cookie at all.
 The external integrations (SirisAI, the APD project-management app) are
 unaffected — they authenticate with their own API key (see
 [Integrations](#integrations)), not this login.
+
+## Security
+
+This app defaults to settings that are fine for a LAN-only deployment but
+**not** safe as-is for something reachable from the internet. If you're
+putting this behind a public domain/reverse proxy, go through this list:
+
+- **`CORS_ORIGIN`** — set it to your actual public URL (e.g.
+  `https://archive.example.com`), not the default `*`. A wildcard lets any
+  website make unauthenticated requests to your API from a visitor's
+  browser.
+- **`COOKIE_SECURE=true`** — only once you're served over HTTPS end-to-end.
+  This marks the session cookie `Secure`, so it's never sent over a
+  downgraded/plain-HTTP connection. Leave it `false` if you're not behind
+  TLS (it'll break login otherwise, since browsers won't send a `Secure`
+  cookie back over HTTP).
+- Put this behind a reverse proxy that terminates TLS (Caddy, nginx,
+  Cloudflare Tunnel, etc.) — the app itself doesn't do TLS termination.
+- Pick a real `ADMIN_PASSWORD` before first startup — see
+  [Users & login](#users--login).
+
+Built in, regardless of how you deploy it:
+
+- **Login rate limiting** — `POST /api/auth/login` is capped at
+  `LOGIN_RATE_LIMIT_MAX` attempts (default 10) per `LOGIN_RATE_LIMIT_WINDOW`
+  (default 5 minutes) per client IP, on top of a more generous whole-API
+  ceiling (`RATE_LIMIT_MAX`/`RATE_LIMIT_WINDOW`, default 300/minute) — both
+  tunable in `.env`. Client IPs are read from `X-Forwarded-For`, set by the
+  bundled nginx container from the real connecting address; the backend is
+  never reachable directly (docker-compose only `expose`s it on the internal
+  network), so this can't be spoofed by a client.
+- **Security headers** (set by the frontend's nginx, `frontend/nginx.conf`)
+  — a Content-Security-Policy scoped to the app's actual resources (its own
+  bundle, same-origin API calls, and the OpenStreetMap tile hosts the Map
+  page uses), plus `X-Frame-Options: DENY`, `X-Content-Type-Options:
+  nosniff`, a restrictive `Permissions-Policy`, and `Strict-Transport-
+  Security` (only enforced by browsers once you're actually on HTTPS).
+- **Failed-login logging** — see the Audit log bullet above.
+
+Not built in yet — see [Suggested features to build
+next](#suggested-features-to-build-next) for 2FA/passkeys and role-based
+permissions if you want stronger guarantees than a single-tier password
+login.
 
 ## AI photo/video analysis (optional)
 
@@ -338,7 +382,7 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `ASSET_MATCH_RADIUS_METERS`   | `200`                        | GPS auto-match radius                                   |
 | `ENABLE_GEOCODING`            | `true`                       | Reverse-geocode GPS coordinates via Nominatim (falls back to a bundled offline city dataset when this is `false` or Nominatim is unreachable) |
 | `GEOCODE_USER_AGENT`          | —                             | Required by Nominatim's usage policy — set a contact    |
-| `CORS_ORIGIN`                 | `*`                          | CORS origin allowed to call the API                     |
+| `CORS_ORIGIN`                 | `*`                          | Lock to your public URL if reachable from the internet — see [Security](#security) |
 | `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
 | `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo/video analysis — see the section above |
 | `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
@@ -346,6 +390,8 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | Set `true` only if served over HTTPS                     |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
+| `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |
 
 ## Suggested features to build next
 

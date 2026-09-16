@@ -21,6 +21,8 @@ const ACTION_LABELS: Record<string, string> = {
   "file.unlink-revision": "Unlinked file revision",
   "user.create": "Created login",
   "user.delete": "Deleted login",
+  "auth.login-success": "Logged in",
+  "auth.login-failed": "Failed login attempt",
 };
 
 function summarize(detailJson: string | null): string {
@@ -65,12 +67,23 @@ export default function AuditLog() {
               </thead>
               <tbody>
                 {data.items.map((entry) => (
-                  <tr key={entry.id} className="border-t border-slate-100 dark:border-slate-800">
+                  <tr
+                    key={entry.id}
+                    className={`border-t border-slate-100 dark:border-slate-800 ${
+                      entry.action === "auth.login-failed" ? "bg-red-50 dark:bg-red-950/20" : ""
+                    }`}
+                  >
                     <td className="whitespace-nowrap px-3 py-2 text-slate-500">
                       {formatDateTime(entry.createdAt)}
                     </td>
                     <td className="px-3 py-2">{entry.username}</td>
-                    <td className="px-3 py-2">{ACTION_LABELS[entry.action] ?? entry.action}</td>
+                    <td
+                      className={`px-3 py-2 ${
+                        entry.action === "auth.login-failed" ? "font-medium text-red-700 dark:text-red-400" : ""
+                      }`}
+                    >
+                      {ACTION_LABELS[entry.action] ?? entry.action}
+                    </td>
                     <td className="px-3 py-2 text-xs text-slate-500">{summarize(entry.detail)}</td>
                   </tr>
                 ))}

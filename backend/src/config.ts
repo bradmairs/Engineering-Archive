@@ -47,6 +47,15 @@ export const config = {
   // this app is commonly self-hosted on a plain-HTTP LAN.
   cookieSecure: bool(process.env.COOKIE_SECURE, false),
 
+  // Broad per-IP ceiling across the whole API — mainly a backstop against
+  // scripted abuse, generous enough not to bother normal browsing.
+  rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? 300),
+  rateLimitWindow: process.env.RATE_LIMIT_WINDOW ?? "1 minute",
+  // Much tighter limit specifically on login attempts (see routes/auth.ts) —
+  // the actual brute-force defense.
+  loginRateLimitMax: Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10),
+  loginRateLimitWindow: process.env.LOGIN_RATE_LIMIT_WINDOW ?? "5 minutes",
+
   // Optional local vision-model analysis (see services/aiAnalysis.ts) —
   // off unless explicitly enabled, since it requires a reachable Ollama
   // instance with a vision-capable model pulled.
