@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import rateLimit from "@fastify/rate-limit";
 import Fastify from "fastify";
 import { config } from "./config.js";
 import apiKeyRoutes from "./routes/apiKeys.js";
@@ -28,11 +29,20 @@ const app = Fastify({
   logger: {
     transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss", ignore: "pid,hostname" } },
   },
+  // Safe in this app's deployment topology: the backend container is never
+  // published to the host/internet directly (docker-compose only `expose`s
+  // it on the compose network) — the only way in is through the bundled
+  // nginx container, which sets X-Forwarded-For/X-Real-IP from the real
+  // connecting client. Without this, every request (and every rate-limit
+  // bucket below) would be attributed to nginx's own container IP instead
+  // of the actual client.
+  trustProxy: true,
 });
 
 await app.register(cors, { origin: config.corsOrigin, credentials: true });
 await app.register(cookie);
 await app.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
+await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: config.rateLimitWindow });
 
 await app.register(authRoutes);
 
