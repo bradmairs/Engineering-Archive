@@ -4,6 +4,8 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { extractOcrText } from "../services/ocr.js";
+import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
 
 interface ListQuery {
@@ -15,17 +17,21 @@ interface ListQuery {
   pageSize?: string;
 }
 
+function buildFileWhere(query: ListQuery): Record<string, unknown> {
+  const { assetId, category, q, unassigned } = query;
+  const where: Record<string, unknown> = {};
+  if (assetId) where.assetId = assetId;
+  if (unassigned === "true") where.assetId = null;
+  if (category) where.category = category;
+  if (q) where.fileName = { contains: q };
+  return where;
+}
+
 export default async function fileRoutes(app: FastifyInstance) {
   app.get<{ Querystring: ListQuery }>("/api/files", async (req) => {
-    const { assetId, category, q, unassigned } = req.query;
+    const where = buildFileWhere(req.query);
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 60)));
-
-    const where: Record<string, unknown> = {};
-    if (assetId) where.assetId = assetId;
-    if (unassigned === "true") where.assetId = null;
-    if (category) where.category = category;
-    if (q) where.fileName = { contains: q };
 
     const [items, total] = await Promise.all([
       prisma.fileDocument.findMany({
@@ -39,6 +45,33 @@ export default async function fileRoutes(app: FastifyInstance) {
     ]);
 
     return { items, total, page, pageSize };
+  });
+
+  /** Exports the same filtered list as GET /api/files, in full (no pagination), as CSV. */
+  app.get<{ Querystring: ListQuery }>("/api/files/export.csv", async (req, reply) => {
+    const where = buildFileWhere(req.query);
+    const items = await prisma.fileDocument.findMany({
+      where,
+      orderBy: { modifiedAt: "desc" },
+      include: { asset: true },
+    });
+
+    const csv = toCsv(
+      ["fileName", "category", "asset", "description", "revisionLabel", "fileSizeBytes", "modifiedAt"],
+      items.map((item) => ({
+        fileName: item.fileName,
+        category: item.category ?? "",
+        asset: item.asset?.name ?? "",
+        description: item.description ?? "",
+        revisionLabel: item.revisionLabel ?? "",
+        fileSizeBytes: item.fileSize,
+        modifiedAt: item.modifiedAt.toISOString(),
+      })),
+    );
+
+    reply.header("Content-Type", "text/csv; charset=utf-8");
+    reply.header("Content-Disposition", 'attachment; filename="files-export.csv"');
+    return reply.send(csv);
   });
 
   app.patch<{
@@ -109,6 +142,23 @@ export default async function fileRoutes(app: FastifyInstance) {
     if (!doc) return reply.code(404).send({ error: "not found" });
     const updated = await prisma.fileDocument.update({ where: { id: doc.id }, data: { revisionOfId: null } });
     await logAction(req, "file.unlink-revision", "FileDocument", doc.id, { fileName: doc.fileName });
+    return updated;
+  });
+
+  /** Manually (re-)runs OCR for one document, regardless of OCR_ENABLED or prior state — useful right after enabling it or improving the source scan quality. */
+  app.post<{ Params: { id: string } }>("/api/files/:id/ocr", async (req, reply) => {
+    const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!doc) return reply.code(404).send({ error: "not found" });
+    if (!config.ocrEnabled) return reply.code(400).send({ error: "OCR is not enabled" });
+
+    const ext = path.extname(doc.relPath).toLowerCase();
+    const abs = path.join(config.filesRoot, doc.relPath);
+    const text = await extractOcrText(abs, ext);
+    const updated = await prisma.fileDocument.update({
+      where: { id: doc.id },
+      data: { ocrText: text, ocrRanAt: new Date() },
+    });
+    await logAction(req, "file.ocr", "FileDocument", doc.id, { fileName: doc.fileName, extracted: !!text });
     return updated;
   });
 

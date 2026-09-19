@@ -58,5 +58,26 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
     return;
   }
 
-  request.user = { id: session.user.id, username: session.user.username };
+  request.user = { id: session.user.id, username: session.user.username, role: session.user.role };
+}
+
+/**
+ * Fastify preHandler: rejects the request unless the authenticated user has
+ * the "admin" role. Must run after requireAuth (relies on request.user).
+ */
+export async function requireAdmin(request: FastifyRequest, reply: FastifyReply) {
+  if (request.user?.role !== "admin") {
+    reply.code(403).send({ error: "This action requires an admin account" });
+  }
+}
+
+/**
+ * Fastify preHandler: blocks every non-GET request from a "viewer" — the
+ * single blanket rule that makes viewer accounts read-only, rather than
+ * hand-checking role in every mutating route. Must run after requireAuth.
+ */
+export async function blockViewerWrites(request: FastifyRequest, reply: FastifyReply) {
+  if (request.method !== "GET" && request.user?.role !== "admin") {
+    reply.code(403).send({ error: "Your account is read-only" });
+  }
 }

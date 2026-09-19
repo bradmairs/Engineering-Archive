@@ -4,10 +4,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import BulkMediaActionsBar from "../components/BulkMediaActionsBar";
 import MediaCard from "../components/MediaCard";
+import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
 
 export default function Search() {
   const [params] = useSearchParams();
+  const { isAdmin } = useAuth();
   const q = params.get("q") ?? "";
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -74,17 +76,19 @@ export default function Search() {
             <section>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-500">Media ({data!.media.length})</h2>
-                <button
-                  onClick={() => {
-                    setSelectMode((v) => !v);
-                    setSelected(new Set());
-                  }}
-                  className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                >
-                  {selectMode ? "Cancel select" : "Select"}
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => {
+                      setSelectMode((v) => !v);
+                      setSelected(new Set());
+                    }}
+                    className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    {selectMode ? "Cancel select" : "Select"}
+                  </button>
+                )}
               </div>
-              {selectMode && (
+              {isAdmin && selectMode && (
                 <BulkMediaActionsBar
                   selectedIds={[...selected]}
                   onClear={() => {

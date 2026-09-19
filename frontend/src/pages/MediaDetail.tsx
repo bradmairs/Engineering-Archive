@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDateTime } from "../lib/format";
 
 export default function MediaDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const [tagInput, setTagInput] = useState("");
 
   const { data: item, isLoading } = useQuery({
@@ -114,13 +116,15 @@ export default function MediaDetail() {
               <span className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-400">
                 AI analysis
               </span>
-              <button
-                onClick={() => analyze.mutate()}
-                disabled={analyze.isPending}
-                className="text-xs text-brand-600 hover:underline disabled:opacity-50"
-              >
-                {item.aiAnalyzedAt ? "Re-analyze" : "Analyze with AI"}
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => analyze.mutate()}
+                  disabled={analyze.isPending}
+                  className="text-xs text-brand-600 hover:underline disabled:opacity-50"
+                >
+                  {item.aiAnalyzedAt ? "Re-analyze" : "Analyze with AI"}
+                </button>
+              )}
             </div>
 
             {analyze.isPending ? (
@@ -129,23 +133,25 @@ export default function MediaDetail() {
               <div className="space-y-2">
                 <p>{item.aiDescription}</p>
 
-                <div>
-                  <div className="mb-1 text-xs text-slate-500">Suggested filename</div>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 truncate rounded bg-white px-1.5 py-0.5 text-xs dark:bg-slate-900">
-                      {item.aiSuggestedName}
-                    </code>
-                    <button
-                      onClick={() => applySuggestedName.mutate()}
-                      disabled={applySuggestedName.isPending || item.fileName === item.aiSuggestedName}
-                      className="shrink-0 rounded-md border border-violet-300 px-2 py-1 text-xs hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800 dark:hover:bg-violet-900/40"
-                    >
-                      {item.fileName === item.aiSuggestedName ? "Applied" : "Rename file to this"}
-                    </button>
+                {isAdmin && (
+                  <div>
+                    <div className="mb-1 text-xs text-slate-500">Suggested filename</div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded bg-white px-1.5 py-0.5 text-xs dark:bg-slate-900">
+                        {item.aiSuggestedName}
+                      </code>
+                      <button
+                        onClick={() => applySuggestedName.mutate()}
+                        disabled={applySuggestedName.isPending || item.fileName === item.aiSuggestedName}
+                        className="shrink-0 rounded-md border border-violet-300 px-2 py-1 text-xs hover:bg-violet-100 disabled:opacity-50 dark:border-violet-800 dark:hover:bg-violet-900/40"
+                      >
+                        {item.fileName === item.aiSuggestedName ? "Applied" : "Rename file to this"}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {item.aiSuggestedAsset && !item.assetId && (
+                {isAdmin && item.aiSuggestedAsset && !item.assetId && (
                   <div>
                     <div className="mb-1 text-xs text-slate-500">Suggested asset (based on content)</div>
                     <div className="flex items-center gap-2">
@@ -167,38 +173,41 @@ export default function MediaDetail() {
             )}
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">Rename file</label>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (customName.trim()) rename.mutate(customName.trim());
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                placeholder={item.fileName.slice(0, extIndex > -1 ? extIndex : undefined)}
-                className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-              />
-              <span className="shrink-0 text-xs text-slate-500">{currentExt}</span>
-              <button
-                type="submit"
-                disabled={rename.isPending || !customName.trim()}
-                className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          {isAdmin && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-500">Rename file</label>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (customName.trim()) rename.mutate(customName.trim());
+                }}
+                className="flex items-center gap-2"
               >
-                Rename
-              </button>
-            </form>
-          </div>
+                <input
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder={item.fileName.slice(0, extIndex > -1 ? extIndex : undefined)}
+                  className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+                <span className="shrink-0 text-xs text-slate-500">{currentExt}</span>
+                <button
+                  type="submit"
+                  disabled={rename.isPending || !customName.trim()}
+                  className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  Rename
+                </button>
+              </form>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-500">Asset</label>
             <select
               value={item.assetId ?? ""}
+              disabled={!isAdmin}
               onChange={(e) => update.mutate({ assetId: e.target.value || null, needsReview: false })}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
             >
               <option value="">Unassigned</option>
               {assets?.map((a) => (
@@ -214,7 +223,7 @@ export default function MediaDetail() {
             )}
           </div>
 
-          {item.needsReview && (
+          {isAdmin && item.needsReview && (
             <button
               onClick={() => update.mutate({ needsReview: false })}
               className="rounded-md bg-amber-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-600"
@@ -232,27 +241,31 @@ export default function MediaDetail() {
                   className="flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs dark:bg-slate-800"
                 >
                   {name}
-                  <button
-                    onClick={() => update.mutate({ tagNames: tagNames.filter((t) => t !== name) })}
-                    className="text-slate-500 hover:text-red-600"
-                  >
-                    ×
-                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => update.mutate({ tagNames: tagNames.filter((t) => t !== name) })}
+                      className="text-slate-500 hover:text-red-600"
+                    >
+                      ×
+                    </button>
+                  )}
                 </span>
               ))}
             </div>
-            <input
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && tagInput.trim()) {
-                  update.mutate({ tagNames: [...tagNames, tagInput.trim()] });
-                  setTagInput("");
-                }
-              }}
-              placeholder="Add a tag and press Enter"
-              className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"
-            />
+            {isAdmin && (
+              <input
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && tagInput.trim()) {
+                    update.mutate({ tagNames: [...tagNames, tagInput.trim()] });
+                    setTagInput("");
+                  }
+                }}
+                placeholder="Add a tag and press Enter"
+                className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"
+              />
+            )}
           </div>
 
           <a

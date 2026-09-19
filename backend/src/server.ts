@@ -8,6 +8,7 @@ import apiKeyRoutes from "./routes/apiKeys.js";
 import assetRoutes from "./routes/assets.js";
 import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
+import backupRoutes from "./routes/backup.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
 import ingestRoutes from "./routes/ingest.js";
@@ -22,7 +23,7 @@ import tagRoutes from "./routes/tags.js";
 import uploadRoutes from "./routes/upload.js";
 import userRoutes from "./routes/users.js";
 import { ensureAdminUser } from "./services/bootstrapAdmin.js";
-import { requireAuth } from "./services/passwordAuth.js";
+import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 import { startScan } from "./services/scanner.js";
 
 const app = Fastify({
@@ -51,19 +52,32 @@ await app.register(authRoutes);
 // live outside this group (external/ingest/openapi, below).
 await app.register(async (protectedApp) => {
   protectedApp.addHook("preHandler", requireAuth);
+  // Blanket read-only enforcement for "viewer" accounts: every route in this
+  // group that isn't a GET is blocked, rather than hand-checking role in
+  // each individual mutating handler.
+  protectedApp.addHook("preHandler", blockViewerWrites);
   await protectedApp.register(mediaRoutes);
   await protectedApp.register(assetRoutes);
   await protectedApp.register(fileRoutes);
   await protectedApp.register(tagRoutes);
   await protectedApp.register(scanRoutes);
   await protectedApp.register(statsRoutes);
-  await protectedApp.register(apiKeyRoutes);
   await protectedApp.register(searchRoutes);
-  await protectedApp.register(userRoutes);
-  await protectedApp.register(auditLogRoutes);
   await protectedApp.register(savedSearchRoutes);
   await protectedApp.register(reportRoutes);
   await protectedApp.register(uploadRoutes);
+
+  // Admin-only, regardless of HTTP method — these expose or manage things
+  // (other people's logins, security-sensitive audit history, integration
+  // API keys, raw database backups) a read-only viewer shouldn't see at all,
+  // not just be unable to change.
+  await protectedApp.register(async (adminApp) => {
+    adminApp.addHook("preHandler", requireAdmin);
+    await adminApp.register(userRoutes);
+    await adminApp.register(auditLogRoutes);
+    await adminApp.register(apiKeyRoutes);
+    await adminApp.register(backupRoutes);
+  });
 });
 
 await app.register(externalRoutes);

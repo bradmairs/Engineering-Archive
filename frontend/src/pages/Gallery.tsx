@@ -4,10 +4,12 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import BulkMediaActionsBar from "../components/BulkMediaActionsBar";
 import MediaCard from "../components/MediaCard";
+import { useAuth } from "../lib/AuthContext";
 
 export default function Gallery() {
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -131,18 +133,27 @@ export default function Gallery() {
           Needs review
         </label>
 
+        <a
+          href={api.media.exportCsvUrl({ assetId, assetTypeId, kind, unassigned, needsReview, q })}
+          className="block text-xs text-brand-600 hover:underline"
+        >
+          Export CSV (current filters)
+        </a>
+
         <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Saved searches</span>
-            <button
-              onClick={() => {
-                const name = window.prompt("Name this search");
-                if (name?.trim()) saveSearch.mutate(name.trim());
-              }}
-              className="text-xs text-brand-600 hover:underline"
-            >
-              + Save current
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  const name = window.prompt("Name this search");
+                  if (name?.trim()) saveSearch.mutate(name.trim());
+                }}
+                className="text-xs text-brand-600 hover:underline"
+              >
+                + Save current
+              </button>
+            )}
           </div>
           <ul className="space-y-1">
             {savedSearches?.map((s) => (
@@ -150,13 +161,15 @@ export default function Gallery() {
                 <button onClick={() => applySavedSearch(s.params)} className="truncate text-left hover:underline">
                   {s.name}
                 </button>
-                <button
-                  onClick={() => removeSavedSearch.mutate(s.id)}
-                  className="shrink-0 text-slate-400 hover:text-red-600"
-                  title="Remove"
-                >
-                  ×
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => removeSavedSearch.mutate(s.id)}
+                    className="shrink-0 text-slate-400 hover:text-red-600"
+                    title="Remove"
+                  >
+                    ×
+                  </button>
+                )}
               </li>
             ))}
             {!savedSearches?.length && <li className="text-xs text-slate-400">None yet.</li>}
@@ -167,18 +180,20 @@ export default function Gallery() {
       <div className="flex-1">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-sm text-slate-500">{data ? `${data.total} items` : ""}</span>
-          <button
-            onClick={() => {
-              setSelectMode((v) => !v);
-              setSelected(new Set());
-            }}
-            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            {selectMode ? "Cancel select" : "Select"}
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelected(new Set());
+              }}
+              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              {selectMode ? "Cancel select" : "Select"}
+            </button>
+          )}
         </div>
 
-        {selectMode && (
+        {isAdmin && selectMode && (
           <BulkMediaActionsBar
             selectedIds={[...selected]}
             onClear={() => {

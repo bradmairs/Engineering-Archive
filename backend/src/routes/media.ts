@@ -6,6 +6,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
+import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
 
 const MEDIA_DETAIL_INCLUDE = {
@@ -28,27 +29,31 @@ interface ListQuery {
   pageSize?: string;
 }
 
+function buildMediaWhere(query: ListQuery): Record<string, unknown> {
+  const { assetId, assetTypeId, kind, tag, from, to, q, unassigned, needsReview } = query;
+  const where: Record<string, unknown> = {};
+  if (assetId) where.assetId = assetId;
+  if (unassigned === "true") where.assetId = null;
+  if (needsReview === "true") where.needsReview = true;
+  else if (needsReview === "false") where.needsReview = false;
+  if (kind) where.kind = kind;
+  if (assetTypeId) where.asset = { assetTypeId };
+  if (tag) where.tags = { some: { tag: { name: tag } } };
+  if (q) where.fileName = { contains: q };
+  if (from || to) {
+    where.capturedAt = {
+      ...(from ? { gte: new Date(from) } : {}),
+      ...(to ? { lte: new Date(to) } : {}),
+    };
+  }
+  return where;
+}
+
 export default async function mediaRoutes(app: FastifyInstance) {
   app.get<{ Querystring: ListQuery }>("/api/media", async (req) => {
-    const { assetId, assetTypeId, kind, tag, from, to, q, unassigned, needsReview } = req.query;
+    const where = buildMediaWhere(req.query);
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 60)));
-
-    const where: Record<string, unknown> = {};
-    if (assetId) where.assetId = assetId;
-    if (unassigned === "true") where.assetId = null;
-    if (needsReview === "true") where.needsReview = true;
-    else if (needsReview === "false") where.needsReview = false;
-    if (kind) where.kind = kind;
-    if (assetTypeId) where.asset = { assetTypeId };
-    if (tag) where.tags = { some: { tag: { name: tag } } };
-    if (q) where.fileName = { contains: q };
-    if (from || to) {
-      where.capturedAt = {
-        ...(from ? { gte: new Date(from) } : {}),
-        ...(to ? { lte: new Date(to) } : {}),
-      };
-    }
 
     const [items, total] = await Promise.all([
       prisma.mediaItem.findMany({
@@ -62,6 +67,47 @@ export default async function mediaRoutes(app: FastifyInstance) {
     ]);
 
     return { items, total, page, pageSize };
+  });
+
+  /** Exports the same filtered list as GET /api/media, in full (no pagination), as CSV. */
+  app.get<{ Querystring: ListQuery }>("/api/media/export.csv", async (req, reply) => {
+    const where = buildMediaWhere(req.query);
+    const items = await prisma.mediaItem.findMany({
+      where,
+      orderBy: { capturedAt: "desc" },
+      include: { asset: true, tags: { include: { tag: true } } },
+    });
+
+    const csv = toCsv(
+      [
+        "fileName",
+        "kind",
+        "capturedAt",
+        "asset",
+        "gpsLat",
+        "gpsLon",
+        "locationName",
+        "tags",
+        "needsReview",
+        "fileSizeBytes",
+      ],
+      items.map((item) => ({
+        fileName: item.fileName,
+        kind: item.kind,
+        capturedAt: item.capturedAt?.toISOString() ?? "",
+        asset: item.asset?.name ?? "",
+        gpsLat: item.gpsLat ?? "",
+        gpsLon: item.gpsLon ?? "",
+        locationName: item.locationName ?? "",
+        tags: item.tags.map((t) => t.tag.name).join("; "),
+        needsReview: item.needsReview,
+        fileSizeBytes: item.fileSize,
+      })),
+    );
+
+    reply.header("Content-Type", "text/csv; charset=utf-8");
+    reply.header("Content-Disposition", 'attachment; filename="media-export.csv"');
+    return reply.send(csv);
   });
 
   /** Lightweight feed of geotagged media for the map view — one marker per photo/video. */

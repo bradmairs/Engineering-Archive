@@ -63,7 +63,7 @@ export default async function authRoutes(app: FastifyInstance) {
 
       await logLoginAttempt(true, username, req.ip, user.id);
       reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
-      return { username: user.username };
+      return { username: user.username, role: user.role };
     },
   );
 
@@ -93,7 +93,7 @@ export default async function authRoutes(app: FastifyInstance) {
       return;
     }
 
-    return { username: session.user.username };
+    return { username: session.user.username, role: session.user.role };
   });
 
   app.post<{ Body: { currentPassword?: string; newPassword?: string } }>(

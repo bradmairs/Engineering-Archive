@@ -1,7 +1,9 @@
 export type MediaKind = "PHOTO" | "VIDEO";
+export type Role = "admin" | "viewer";
 
 export interface AuthUser {
   username: string;
+  role: Role;
 }
 
 export interface AuthSession {
@@ -14,7 +16,20 @@ export interface AuthSession {
 export interface UserAccount {
   id: string;
   username: string;
+  role: Role;
   createdAt: string;
+}
+
+export interface SiteVisitReport {
+  id: string;
+  assetId: string;
+  title: string;
+  notes: string | null;
+  fromDate: string | null;
+  toDate: string | null;
+  photoCount: number;
+  createdAt: string;
+  createdBy: string | null;
 }
 
 export interface AuditLogEntry {
@@ -136,6 +151,8 @@ export interface FileDocument {
   asset?: Asset | null;
   revisionLabel: string | null;
   revisionOfId: string | null;
+  ocrText: string | null;
+  ocrRanAt: string | null;
 }
 
 export interface Paginated<T> {
@@ -191,4 +208,5 @@ export interface Stats {
   aiEnabled: boolean;
   aiAnalyzed: number;
   aiSuggestionsPending: number;
+  ocrEnabled: boolean;
 }

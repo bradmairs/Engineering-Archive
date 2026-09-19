@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
 
 export default function Duplicates() {
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const { data, isLoading } = useQuery({ queryKey: ["duplicates"], queryFn: api.media.duplicates });
 
   const removeItem = useMutation({
@@ -101,7 +103,7 @@ export default function Duplicates() {
                           <div className="text-[11px] text-slate-500">{formatDate(item.importedAt)}</div>
                         </div>
                       </Link>
-                      {i > 0 && (
+                      {isAdmin && i > 0 && (
                         <button
                           onClick={() => {
                             if (window.confirm(`Delete this copy (${item.fileName}) from the archive and the NAS?`)) {

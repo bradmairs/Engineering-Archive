@@ -1,9 +1,12 @@
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import PDFDocument from "pdfkit";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { logAction } from "../services/audit.js";
 
 function sanitizeAssetName(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "asset";
@@ -13,20 +16,86 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
-interface ReportQuery {
+interface ReportSource {
+  asset: { id: string; name: string; address: string | null; assetType: { label: string } | null };
+  items: { fileName: string; thumbnailPath: string | null; capturedAt: Date | null; locationName: string | null }[];
+  notes?: string;
+  from?: string;
+  to?: string;
+}
+
+/** Fills in a PDFDocument with the report content and writes it to `destPath`, waiting until the file is fully flushed to disk. */
+async function writeReportPdf(destPath: string, { asset, items, notes, from, to }: ReportSource) {
+  const doc = new PDFDocument({ margin: 50 });
+  const destStream = createWriteStream(destPath);
+  doc.pipe(destStream);
+
+  doc.fontSize(20).text(asset.name, { continued: false });
+  if (asset.assetType) doc.fontSize(12).fillColor("#64748b").text(asset.assetType.label);
+  doc.moveDown(0.5);
+  doc.fontSize(10).fillColor("#64748b").text(`Report generated ${new Date().toLocaleString()}`);
+  if (from || to) {
+    doc.text(`Covering ${from ? formatDate(from) : "the start"} to ${to ? formatDate(to) : "now"}`);
+  }
+  if (asset.address) doc.text(asset.address);
+  doc.fillColor("black");
+
+  if (notes) {
+    doc.moveDown();
+    doc.fontSize(12).text("Notes", { underline: true });
+    doc.fontSize(10).text(notes);
+  }
+
+  doc.moveDown();
+  doc
+    .fontSize(10)
+    .fillColor("#64748b")
+    .text(`${items.length} photo${items.length === 1 ? "" : "s"} in this report`);
+  doc.fillColor("black");
+
+  for (const item of items) {
+    if (!item.thumbnailPath) continue;
+    const abs = path.join(config.thumbnailDir, item.thumbnailPath);
+    const exists = await fs.access(abs).then(() => true, () => false);
+    if (!exists) continue;
+
+    doc.addPage();
+    doc.image(abs, { fit: [500, 550], align: "center" });
+    doc.moveDown(0.5);
+    doc.fontSize(10).fillColor("#64748b");
+    doc.text(item.fileName);
+    if (item.capturedAt) doc.text(formatDate(item.capturedAt.toISOString()));
+    if (item.locationName) doc.text(item.locationName);
+    doc.fillColor("black");
+  }
+
+  // Wait for the file's own 'finish' event, not PDFKit's 'end' — 'end' only
+  // means the readable side has no more data to give, not that the OS has
+  // actually finished writing it to disk. Resolving too early here would
+  // let a client GET the report a moment before it's fully committed.
+  await new Promise<void>((resolve, reject) => {
+    destStream.on("finish", resolve);
+    destStream.on("error", reject);
+    doc.on("error", reject);
+    doc.end();
+  });
+}
+
+interface CreateReportBody {
   from?: string;
   to?: string;
   notes?: string;
+  title?: string;
 }
 
-/**
- * Generates a shareable site-visit-style PDF for one asset: a cover section
- * (asset, date range, free-text notes) followed by one page per photo with
- * its caption. Built on demand from whatever's already in the archive for
- * that asset/date range — nothing about a "report" is persisted.
- */
 export default async function reportRoutes(app: FastifyInstance) {
-  app.get<{ Params: { id: string }; Querystring: ReportQuery }>(
+  /**
+   * Generates a site-visit PDF for an asset and saves it as a durable
+   * record (APP_DATA_DIR/reports/ + a SiteVisitReport row) — unlike the
+   * photos it's built from, a saved report keeps its content even if those
+   * photos are later reassigned or deleted.
+   */
+  app.post<{ Params: { id: string }; Body: CreateReportBody }>(
     "/api/assets/:id/report",
     async (req, reply) => {
       const asset = await prisma.asset.findUnique({
@@ -35,7 +104,7 @@ export default async function reportRoutes(app: FastifyInstance) {
       });
       if (!asset) return reply.code(404).send({ error: "not found" });
 
-      const { from, to, notes } = req.query;
+      const { from, to, notes, title } = req.body ?? {};
       const items = await prisma.mediaItem.findMany({
         where: {
           assetId: asset.id,
@@ -47,63 +116,57 @@ export default async function reportRoutes(app: FastifyInstance) {
         orderBy: { capturedAt: "asc" },
       });
 
-      const fileName = `${sanitizeAssetName(asset.name)} site visit report.pdf`;
-      reply.header("Content-Type", "application/pdf");
-      reply.header("Content-Disposition", `attachment; filename="${fileName}"`);
+      await fs.mkdir(config.reportsDir, { recursive: true });
+      const fileName = `${randomUUID()}.pdf`;
+      const absPath = path.join(config.reportsDir, fileName);
+      await writeReportPdf(absPath, { asset, items, notes, from, to });
 
-      const doc = new PDFDocument({ margin: 50 });
-      reply.send(doc);
-
-      doc.fontSize(20).text(asset.name, { continued: false });
-      if (asset.assetType) doc.fontSize(12).fillColor("#64748b").text(asset.assetType.label);
-      doc.moveDown(0.5);
-      doc.fontSize(10).fillColor("#64748b").text(`Report generated ${new Date().toLocaleString()}`);
-      if (from || to) {
-        doc.text(`Covering ${from ? formatDate(from) : "the start"} to ${to ? formatDate(to) : "now"}`);
-      }
-      if (asset.address) doc.text(asset.address);
-      doc.fillColor("black");
-
-      if (notes) {
-        doc.moveDown();
-        doc.fontSize(12).text("Notes", { underline: true });
-        doc.fontSize(10).text(notes);
-      }
-
-      doc.moveDown();
-      doc
-        .fontSize(10)
-        .fillColor("#64748b")
-        .text(`${items.length} photo${items.length === 1 ? "" : "s"} in this report`);
-      doc.fillColor("black");
-
-      for (const item of items) {
-        if (!item.thumbnailPath) continue;
-        const abs = path.join(config.thumbnailDir, item.thumbnailPath);
-        const exists = await fs.access(abs).then(() => true, () => false);
-        if (!exists) continue;
-
-        doc.addPage();
-        doc.image(abs, { fit: [500, 550], align: "center" });
-        doc.moveDown(0.5);
-        doc.fontSize(10).fillColor("#64748b");
-        doc.text(item.fileName);
-        if (item.capturedAt) doc.text(formatDate(item.capturedAt.toISOString()));
-        if (item.locationName) doc.text(item.locationName);
-        doc.fillColor("black");
-      }
-
-      // The handler must not resolve until PDFKit has actually finished
-      // flushing every buffered chunk to the response — otherwise Fastify's
-      // own end-of-request handling races the stream and truncates it
-      // ("write after end"). archive.finalize() (used for the zip export,
-      // above) already returns such a promise; PDFDocument doesn't, so wait
-      // on its 'end' event instead.
-      await new Promise<void>((resolve, reject) => {
-        doc.on("end", resolve);
-        doc.on("error", reject);
-        doc.end();
+      const report = await prisma.siteVisitReport.create({
+        data: {
+          assetId: asset.id,
+          title: title?.trim() || `${asset.name} site visit report`,
+          notes: notes || null,
+          fromDate: from ? new Date(from) : null,
+          toDate: to ? new Date(to) : null,
+          photoCount: items.length,
+          fileName,
+          createdBy: req.user?.username,
+        },
       });
+
+      await logAction(req, "report.create", "SiteVisitReport", report.id, { assetName: asset.name });
+      reply.code(201);
+      return report;
     },
   );
+
+  app.get<{ Querystring: { assetId?: string } }>("/api/site-visit-reports", async (req) =>
+    prisma.siteVisitReport.findMany({
+      where: req.query.assetId ? { assetId: req.query.assetId } : undefined,
+      orderBy: { createdAt: "desc" },
+    }),
+  );
+
+  app.get<{ Params: { id: string } }>("/api/site-visit-reports/:id/download", async (req, reply) => {
+    const report = await prisma.siteVisitReport.findUnique({ where: { id: req.params.id } });
+    if (!report) return reply.code(404).send({ error: "not found" });
+
+    const absPath = path.join(config.reportsDir, report.fileName);
+    const exists = await fs.access(absPath).then(() => true, () => false);
+    if (!exists) return reply.code(404).send({ error: "Report file is missing on disk" });
+
+    reply.header("Content-Type", "application/pdf");
+    reply.header("Content-Disposition", `attachment; filename="${sanitizeAssetName(report.title)}.pdf"`);
+    return reply.send(createReadStream(absPath));
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/site-visit-reports/:id", async (req, reply) => {
+    const report = await prisma.siteVisitReport.findUnique({ where: { id: req.params.id } });
+    if (!report) return reply.code(404).send({ error: "not found" });
+
+    await fs.unlink(path.join(config.reportsDir, report.fileName)).catch(() => undefined);
+    await prisma.siteVisitReport.delete({ where: { id: report.id } });
+    await logAction(req, "report.delete", "SiteVisitReport", report.id, { title: report.title });
+    reply.code(204).send();
+  });
 }

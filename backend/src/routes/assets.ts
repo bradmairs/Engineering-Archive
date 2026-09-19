@@ -5,6 +5,7 @@ import path from "node:path";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { toCsv } from "../utils/csv.js";
 
 async function exists(absPath: string): Promise<boolean> {
   return fs
@@ -59,6 +60,37 @@ export default async function assetRoutes(app: FastifyInstance) {
     return assets;
   });
 
+  /** Exports the full asset list as CSV. */
+  app.get("/api/assets/export.csv", async (_req, reply) => {
+    const assets = await prisma.asset.findMany({
+      include: {
+        assetType: true,
+        parent: { select: { name: true } },
+        _count: { select: { mediaItems: true, fileDocuments: true } },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    const csv = toCsv(
+      ["name", "type", "parent", "description", "lat", "lon", "address", "mediaCount", "fileCount"],
+      assets.map((a) => ({
+        name: a.name,
+        type: a.assetType?.label ?? "",
+        parent: a.parent?.name ?? "",
+        description: a.description ?? "",
+        lat: a.lat ?? "",
+        lon: a.lon ?? "",
+        address: a.address ?? "",
+        mediaCount: a._count.mediaItems,
+        fileCount: a._count.fileDocuments,
+      })),
+    );
+
+    reply.header("Content-Type", "text/csv; charset=utf-8");
+    reply.header("Content-Disposition", 'attachment; filename="assets-export.csv"');
+    return reply.send(csv);
+  });
+
   app.get<{ Params: { id: string } }>("/api/assets/:id", async (req, reply) => {
     const asset = await prisma.asset.findUnique({
       where: { id: req.params.id },
@@ -86,8 +118,18 @@ export default async function assetRoutes(app: FastifyInstance) {
   );
 
   app.delete<{ Params: { id: string } }>("/api/assets/:id", async (req, reply) => {
-    const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
+    const asset = await prisma.asset.findUnique({
+      where: { id: req.params.id },
+      include: { siteVisitReports: true },
+    });
     if (!asset) return reply.code(404).send({ error: "not found" });
+
+    // The SiteVisitReport rows cascade-delete with the asset (see schema),
+    // but their PDF files on disk don't clean up on their own.
+    for (const report of asset.siteVisitReports) {
+      await fs.unlink(path.join(config.reportsDir, report.fileName)).catch(() => undefined);
+    }
+
     await prisma.asset.delete({ where: { id: req.params.id } });
     await logAction(req, "asset.delete", "Asset", asset.id, { name: asset.name });
     return reply.code(204).send();

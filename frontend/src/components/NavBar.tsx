@@ -1,22 +1,32 @@
 import { type FormEvent, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import type { Role } from "../api/types";
 
 const links = [
   { to: "/", label: "Dashboard", end: true },
   { to: "/gallery", label: "Gallery" },
   { to: "/map", label: "Map" },
-  { to: "/review", label: "Review" },
-  { to: "/upload", label: "Upload" },
+  { to: "/review", label: "Review", adminOnly: true },
+  { to: "/upload", label: "Upload", adminOnly: true },
   { to: "/assets", label: "Assets" },
   { to: "/files", label: "Files" },
   { to: "/duplicates", label: "Duplicates" },
-  { to: "/integrations", label: "Integrations" },
-  { to: "/users", label: "Users" },
+  { to: "/integrations", label: "Integrations", adminOnly: true },
+  { to: "/users", label: "Users", adminOnly: true },
 ];
 
-export default function NavBar({ username, onLogout }: { username: string; onLogout: () => void }) {
+export default function NavBar({
+  username,
+  role,
+  onLogout,
+}: {
+  username: string;
+  role: Role;
+  onLogout: () => void;
+}) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const visibleLinks = links.filter((link) => !link.adminOnly || role === "admin");
 
   function submitSearch(e: FormEvent) {
     e.preventDefault();
@@ -31,7 +41,7 @@ export default function NavBar({ username, onLogout }: { username: string; onLog
           Engineering Archive
         </span>
         <nav className="flex flex-wrap gap-1">
-          {links.map((link) => (
+          {visibleLinks.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
@@ -68,6 +78,11 @@ export default function NavBar({ username, onLogout }: { username: string; onLog
             <Link to="/account" className="text-slate-500 hover:text-brand-600 hover:underline">
               {username}
             </Link>
+            {role === "viewer" && (
+              <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                Viewer
+              </span>
+            )}
             <button
               onClick={onLogout}
               className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
