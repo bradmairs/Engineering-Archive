@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
+import { runSearch } from "../services/searchQuery.js";
 
 /**
  * Read-only API for other services (SirisAI in particular, via its OpenAPI
@@ -57,6 +58,38 @@ export default async function externalRoutes(app: FastifyInstance) {
       return { items };
     },
   );
+
+  // Same search the web UI uses, but authenticated by API key rather than a
+  // login session, and trimmed to identifying fields — the full rows carry
+  // raw EXIF/IPTC blobs and OCR text a calling service has no use for.
+  app.get<{ Querystring: { q?: string } }>("/api/external/search", read, async (req) => {
+    const q = req.query.q?.trim();
+    if (!q) return { query: "", assets: [], media: [], files: [] };
+    const r = await runSearch(q);
+    return {
+      query: r.query,
+      assets: r.assets.map((a) => ({
+        id: a.id,
+        name: a.name,
+        description: a.description,
+        assetType: a.assetType?.label ?? null,
+      })),
+      media: r.media.map((m) => ({
+        id: m.id,
+        fileName: m.fileName,
+        kind: m.kind,
+        capturedAt: m.capturedAt,
+        locationName: m.locationName,
+        asset: m.asset ? { id: m.asset.id, name: m.asset.name } : null,
+      })),
+      files: r.files.map((f) => ({
+        id: f.id,
+        fileName: f.fileName,
+        category: f.category,
+        asset: f.asset ? { id: f.asset.id, name: f.asset.name } : null,
+      })),
+    };
+  });
 
   app.get("/api/external/assets", read, async () => {
     const assets = await prisma.asset.findMany({

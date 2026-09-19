@@ -150,6 +150,7 @@ exactly that at `GET /api/openapi.json`, covering:
 - `GET /api/external/status` — media/file/asset counts and the last scan result
 - `GET /api/external/recent-media` — recently imported photos/videos, optionally filtered by asset
 - `GET /api/external/assets` and `GET /api/external/assets/{id}` — asset list/detail
+- `GET /api/external/search?q=` — the same cross-entity search the web UI's search box uses (assets, media, files), API-key authenticated and trimmed to identifying fields
 
 Create a **read**-scoped API key, then register this archive from SirisAI with
 `POST /siris/integrations`, passing `base_url` (this app's URL), `spec_url`
