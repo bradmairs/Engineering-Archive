@@ -22,6 +22,10 @@ export const config = {
     return path.join(this.dataDir, "thumbnails");
   },
 
+  get reportsDir() {
+    return path.join(this.dataDir, "reports");
+  },
+
   scanIntervalMinutes: Number(process.env.SCAN_INTERVAL_MINUTES ?? 60),
   scanOnStartup: bool(process.env.SCAN_ON_STARTUP, true),
 
@@ -62,6 +66,19 @@ export const config = {
   aiVisionEnabled: bool(process.env.AI_VISION_ENABLED, false),
   ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434",
   ollamaVisionModel: process.env.OLLAMA_VISION_MODEL ?? "",
+
+  // Thumbnail generation (see services/thumbnails.ts). Width is in pixels;
+  // quality is the JPEG quality (1-100). Raise width/quality for sharper
+  // previews at the cost of more disk space and slower scans.
+  thumbnailWidth: Number(process.env.THUMBNAIL_WIDTH ?? 480),
+  thumbnailQuality: Number(process.env.THUMBNAIL_QUALITY ?? 78),
+
+  // Best-effort OCR of scanned documents/drawings in FILES_ROOT (see
+  // services/ocr.ts) — off by default since it's slow (seconds per page)
+  // and downloads a language model on first use. PDFs need `pdftoppm`
+  // (poppler-utils, bundled in the Docker image) to rasterize pages first.
+  ocrEnabled: bool(process.env.OCR_ENABLED, false),
+  ocrMaxPdfPages: Number(process.env.OCR_MAX_PDF_PAGES ?? 3),
 
   // LAN-reachable base URL of this app (through the frontend's nginx proxy,
   // by default), used only in the generated OpenAPI spec's `servers` field

@@ -30,6 +30,10 @@ services:
       RATE_LIMIT_WINDOW: "${RATE_LIMIT_WINDOW:-1 minute}"
       LOGIN_RATE_LIMIT_MAX: "${LOGIN_RATE_LIMIT_MAX:-10}"
       LOGIN_RATE_LIMIT_WINDOW: "${LOGIN_RATE_LIMIT_WINDOW:-5 minutes}"
+      THUMBNAIL_WIDTH: "${THUMBNAIL_WIDTH:-480}"
+      THUMBNAIL_QUALITY: "${THUMBNAIL_QUALITY:-78}"
+      OCR_ENABLED: "${OCR_ENABLED:-false}"
+      OCR_MAX_PDF_PAGES: "${OCR_MAX_PDF_PAGES:-3}"
     volumes:
       - app_data:/data/app
       - ${MEDIA_HOST_PATH}:/data/media

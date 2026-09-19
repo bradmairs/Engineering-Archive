@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Route, Routes } from "react-router-dom";
 import { api } from "./api/client";
 import NavBar from "./components/NavBar";
+import { AuthProvider, RequireAdmin } from "./lib/AuthContext";
 import Account from "./pages/Account";
 import AssetDetail from "./pages/AssetDetail";
 import Assets from "./pages/Assets";
@@ -40,27 +41,64 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen">
-      <NavBar username={me.username} onLogout={logout} />
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/gallery" element={<Gallery />} />
-          <Route path="/map" element={<MapView />} />
-          <Route path="/review" element={<Review />} />
-          <Route path="/media/:id" element={<MediaDetail />} />
-          <Route path="/assets" element={<Assets />} />
-          <Route path="/assets/:id" element={<AssetDetail />} />
-          <Route path="/files" element={<Files />} />
-          <Route path="/duplicates" element={<Duplicates />} />
-          <Route path="/integrations" element={<Integrations />} />
-          <Route path="/search" element={<Search />} />
-          <Route path="/account" element={<Account />} />
-          <Route path="/upload" element={<Upload />} />
-          <Route path="/users" element={<Users />} />
-          <Route path="/audit-log" element={<AuditLog />} />
-        </Routes>
-      </main>
-    </div>
+    <AuthProvider user={me}>
+      <div className="min-h-screen">
+        <NavBar username={me.username} role={me.role} onLogout={logout} />
+        <main className="mx-auto max-w-7xl px-4 py-6">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/gallery" element={<Gallery />} />
+            <Route path="/map" element={<MapView />} />
+            <Route
+              path="/review"
+              element={
+                <RequireAdmin>
+                  <Review />
+                </RequireAdmin>
+              }
+            />
+            <Route path="/media/:id" element={<MediaDetail />} />
+            <Route path="/assets" element={<Assets />} />
+            <Route path="/assets/:id" element={<AssetDetail />} />
+            <Route path="/files" element={<Files />} />
+            <Route path="/duplicates" element={<Duplicates />} />
+            <Route
+              path="/integrations"
+              element={
+                <RequireAdmin>
+                  <Integrations />
+                </RequireAdmin>
+              }
+            />
+            <Route path="/search" element={<Search />} />
+            <Route path="/account" element={<Account />} />
+            <Route
+              path="/upload"
+              element={
+                <RequireAdmin>
+                  <Upload />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <RequireAdmin>
+                  <Users />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/audit-log"
+              element={
+                <RequireAdmin>
+                  <AuditLog />
+                </RequireAdmin>
+              }
+            />
+          </Routes>
+        </main>
+      </div>
+    </AuthProvider>
   );
 }

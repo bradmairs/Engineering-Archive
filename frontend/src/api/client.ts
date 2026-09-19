@@ -11,9 +11,11 @@ import type {
   MediaGeoItem,
   MediaItem,
   Paginated,
+  Role,
   SavedSearch,
   ScanRun,
   SearchResponse,
+  SiteVisitReport,
   Stats,
   Tag,
   UserAccount,
@@ -95,6 +97,8 @@ export const api = {
       request<{ count: number }>("/media/bulk-tag", { method: "POST", body: JSON.stringify({ ids, tagNames }) }),
     bulkDelete: (ids: string[]) =>
       request<{ count: number }>("/media/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) }),
+    exportCsvUrl: (params: Record<string, string | number | boolean | undefined> = {}) =>
+      `${BASE}/media/export.csv${qs(params)}`,
   },
 
   assets: {
@@ -106,8 +110,15 @@ export const api = {
       request<Asset>(`/assets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<void>(`/assets/${id}`, { method: "DELETE" }),
     exportUrl: (id: string) => `${BASE}/assets/${id}/export`,
-    reportUrl: (id: string, params: { from?: string; to?: string; notes?: string } = {}) =>
-      `${BASE}/assets/${id}/report${qs(params)}`,
+    exportCsvUrl: () => `${BASE}/assets/export.csv`,
+  },
+
+  reports: {
+    create: (assetId: string, data: { from?: string; to?: string; notes?: string; title?: string }) =>
+      request<SiteVisitReport>(`/assets/${assetId}/report`, { method: "POST", body: JSON.stringify(data) }),
+    list: (assetId: string) => request<SiteVisitReport[]>(`/site-visit-reports${qs({ assetId })}`),
+    remove: (id: string) => request<void>(`/site-visit-reports/${id}`, { method: "DELETE" }),
+    downloadUrl: (id: string) => `${BASE}/site-visit-reports/${id}/download`,
   },
 
   assetTypes: {
@@ -137,6 +148,9 @@ export const api = {
     linkRevision: (id: string, rootId: string) =>
       request<FileDocument>(`/files/${id}/link-revision`, { method: "POST", body: JSON.stringify({ rootId }) }),
     unlinkRevision: (id: string) => request<FileDocument>(`/files/${id}/link-revision`, { method: "DELETE" }),
+    runOcr: (id: string) => request<FileDocument>(`/files/${id}/ocr`, { method: "POST" }),
+    exportCsvUrl: (params: Record<string, string | number | boolean | undefined> = {}) =>
+      `${BASE}/files/export.csv${qs(params)}`,
   },
 
   tags: {
@@ -159,9 +173,15 @@ export const api = {
 
   users: {
     list: () => request<UserAccount[]>("/users"),
-    create: (username: string, password: string) =>
-      request<UserAccount>("/users", { method: "POST", body: JSON.stringify({ username, password }) }),
+    create: (username: string, password: string, role: Role) =>
+      request<UserAccount>("/users", { method: "POST", body: JSON.stringify({ username, password, role }) }),
+    updateRole: (id: string, role: Role) =>
+      request<UserAccount>(`/users/${id}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
     remove: (id: string) => request<void>(`/users/${id}`, { method: "DELETE" }),
+  },
+
+  backup: {
+    url: () => `${BASE}/backup`,
   },
 
   auditLog: {

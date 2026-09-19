@@ -3,11 +3,13 @@ import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { FileDocument } from "../api/types";
+import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
 
 export default function Files() {
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const [expandedRevisions, setExpandedRevisions] = useState<string | null>(null);
 
   const category = params.get("category") ?? undefined;
@@ -20,6 +22,7 @@ export default function Files() {
     queryKey: ["files", { category, unassigned, q, page }],
     queryFn: () => api.files.list({ category, unassigned, q, page, pageSize: 50 }),
   });
+  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const { data: savedSearches } = useQuery({
     queryKey: ["saved-searches", "files"],
     queryFn: () => api.savedSearches.list("files"),
@@ -68,6 +71,12 @@ export default function Files() {
       queryClient.invalidateQueries({ queryKey: ["files"] });
       queryClient.invalidateQueries({ queryKey: ["files", "revisions"] });
     },
+  });
+
+  const runOcr = useMutation({
+    mutationFn: (id: string) => api.files.runOcr(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["files"] }),
+    onError: (err: Error) => window.alert(err.message),
   });
 
   async function promptLinkRevision(file: FileDocument) {
@@ -147,15 +156,20 @@ export default function Files() {
           />
           Unassigned only
         </label>
-        <button
-          onClick={() => {
-            const name = window.prompt("Name this search");
-            if (name?.trim()) saveSearch.mutate(name.trim());
-          }}
-          className="ml-auto text-xs text-brand-600 hover:underline"
-        >
-          + Save current search
-        </button>
+        <a href={api.files.exportCsvUrl({ category, unassigned, q })} className="text-xs text-brand-600 hover:underline">
+          Export CSV
+        </a>
+        {isAdmin && (
+          <button
+            onClick={() => {
+              const name = window.prompt("Name this search");
+              if (name?.trim()) saveSearch.mutate(name.trim());
+            }}
+            className="ml-auto text-xs text-brand-600 hover:underline"
+          >
+            + Save current search
+          </button>
+        )}
       </div>
 
       {!!savedSearches?.length && (
@@ -169,9 +183,11 @@ export default function Files() {
               <button onClick={() => applySavedSearch(s.params)} className="hover:underline">
                 {s.name}
               </button>
-              <button onClick={() => removeSavedSearch.mutate(s.id)} className="text-slate-400 hover:text-red-600">
-                ×
-              </button>
+              {isAdmin && (
+                <button onClick={() => removeSavedSearch.mutate(s.id)} className="text-slate-400 hover:text-red-600">
+                  ×
+                </button>
+              )}
             </span>
           ))}
         </div>
@@ -193,6 +209,7 @@ export default function Files() {
                   <th className="px-3 py-2">Modified</th>
                   <th className="px-3 py-2">Asset</th>
                   <th className="px-3 py-2">Revision</th>
+                  {stats?.ocrEnabled && <th className="px-3 py-2">OCR</th>}
                 </tr>
               </thead>
               <tbody>
@@ -211,8 +228,9 @@ export default function Files() {
                       <td className="px-3 py-2">
                         <select
                           value={f.assetId ?? ""}
+                          disabled={!isAdmin}
                           onChange={(e) => assignAsset.mutate({ id: f.id, assetId: e.target.value || null })}
-                          className="rounded-md border border-slate-300 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                          className="rounded-md border border-slate-300 px-1.5 py-1 text-xs disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
                         >
                           <option value="">Unassigned</option>
                           {assets?.map((a) => (
@@ -229,30 +247,34 @@ export default function Files() {
                               {f.revisionLabel}
                             </span>
                           )}
-                          <button
-                            onClick={() => {
-                              const label = window.prompt("Revision label (e.g. Rev A)", f.revisionLabel ?? "");
-                              if (label !== null) setLabel.mutate({ id: f.id, revisionLabel: label.trim() || null });
-                            }}
-                            className="text-[11px] text-brand-600 hover:underline"
-                          >
-                            Label
-                          </button>
-                          {f.revisionOfId ? (
+                          {isAdmin && (
                             <button
-                              onClick={() => unlinkRevision.mutate(f.id)}
-                              className="text-[11px] text-slate-500 hover:underline"
+                              onClick={() => {
+                                const label = window.prompt("Revision label (e.g. Rev A)", f.revisionLabel ?? "");
+                                if (label !== null)
+                                  setLabel.mutate({ id: f.id, revisionLabel: label.trim() || null });
+                              }}
+                              className="text-[11px] text-brand-600 hover:underline"
                             >
-                              Unlink
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => promptLinkRevision(f)}
-                              className="text-[11px] text-slate-500 hover:underline"
-                            >
-                              Link to…
+                              Label
                             </button>
                           )}
+                          {isAdmin &&
+                            (f.revisionOfId ? (
+                              <button
+                                onClick={() => unlinkRevision.mutate(f.id)}
+                                className="text-[11px] text-slate-500 hover:underline"
+                              >
+                                Unlink
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => promptLinkRevision(f)}
+                                className="text-[11px] text-slate-500 hover:underline"
+                              >
+                                Link to…
+                              </button>
+                            ))}
                           <button
                             onClick={() => setExpandedRevisions(expandedRevisions === f.id ? null : f.id)}
                             className="text-[11px] text-slate-500 hover:underline"
@@ -261,10 +283,30 @@ export default function Files() {
                           </button>
                         </div>
                       </td>
+                      {stats?.ocrEnabled && (
+                        <td className="px-3 py-2">
+                          {f.ocrText ? (
+                            <span className="text-[11px] text-slate-500" title={f.ocrText}>
+                              {f.ocrText.slice(0, 40)}
+                              {f.ocrText.length > 40 ? "…" : ""}
+                            </span>
+                          ) : isAdmin ? (
+                            <button
+                              onClick={() => runOcr.mutate(f.id)}
+                              disabled={runOcr.isPending}
+                              className="text-[11px] text-brand-600 hover:underline disabled:opacity-50"
+                            >
+                              Extract text
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                     {expandedRevisions === f.id && (
                       <tr className="border-t border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50">
-                        <td colSpan={6} className="px-3 py-2">
+                        <td colSpan={stats?.ocrEnabled ? 7 : 6} className="px-3 py-2">
                           {revisions && revisions.length > 1 ? (
                             <ul className="space-y-1 text-xs">
                               {revisions.map((r) => (

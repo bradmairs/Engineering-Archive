@@ -42,6 +42,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       aiEnabled: config.aiVisionEnabled,
       aiAnalyzed,
       aiSuggestionsPending,
+      ocrEnabled: config.ocrEnabled,
     };
   });
 }

@@ -5,6 +5,7 @@ import { findAssetByFolderName } from "./assetMatch.js";
 import { sha1File } from "./checksum.js";
 import { walk } from "./fsWalk.js";
 import { ingestMediaFile, runAiAnalysis } from "./mediaIngest.js";
+import { extractOcrText } from "./ocr.js";
 
 const CATEGORY_BY_EXT: Record<string, string> = {
   ".dwg": "drawing",
@@ -100,11 +101,18 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
     try {
       const existing = await prisma.fileDocument.findUnique({ where: { relPath: file.relPath } });
       if (existing && existing.modifiedAt.getTime() === file.stat.mtime.getTime() && existing.fileSize === file.stat.size) {
+        // Unchanged — skip full re-extraction, but retry OCR if a previous
+        // attempt never completed (e.g. OCR was just enabled).
+        if (config.ocrEnabled && !existing.ocrRanAt) {
+          const text = await extractOcrText(file.absPath, ext);
+          await prisma.fileDocument.update({ where: { id: existing.id }, data: { ocrText: text, ocrRanAt: new Date() } });
+        }
         continue;
       }
 
       const assetId = await findAssetByFolderName(file.relPath);
       const checksum = await sha1File(file.absPath).catch(() => undefined);
+      const ocrText = await extractOcrText(file.absPath, ext);
 
       const data = {
         fileName: path.basename(file.relPath),
@@ -114,6 +122,8 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
         category: CATEGORY_BY_EXT[ext] ?? "other",
         modifiedAt: file.stat.mtime,
         assetId: assetId ?? undefined,
+        ocrText,
+        ocrRanAt: config.ocrEnabled ? new Date() : undefined,
       };
 
       if (existing) {

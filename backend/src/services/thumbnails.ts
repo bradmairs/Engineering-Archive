@@ -4,8 +4,6 @@ import path from "node:path";
 import sharp from "sharp";
 import { config } from "../config.js";
 
-const THUMB_WIDTH = 480;
-
 async function ensureDir(dir: string) {
   await fs.mkdir(dir, { recursive: true });
 }
@@ -21,12 +19,26 @@ export async function generatePhotoThumbnail(
     await ensureDir(path.dirname(outAbs));
     await sharp(sourcePath, { failOn: "none" })
       .rotate() // honor EXIF orientation
-      .resize({ width: THUMB_WIDTH, withoutEnlargement: true })
-      .jpeg({ quality: 78 })
+      .resize({ width: config.thumbnailWidth, withoutEnlargement: true })
+      .jpeg({ quality: config.thumbnailQuality })
       .toFile(outAbs);
     return outRel;
   } catch {
     return null;
+  }
+}
+
+/** Builds the ffmpeg -vf filter that corrects for a video's rotation metadata before scaling. */
+function rotationFilter(rotationDegrees: number | undefined): string {
+  switch (rotationDegrees) {
+    case 90:
+      return "transpose=1,";
+    case 180:
+      return "hflip,vflip,";
+    case 270:
+      return "transpose=2,";
+    default:
+      return "";
   }
 }
 
@@ -36,11 +48,16 @@ export async function generatePhotoThumbnail(
  * seeking to a fixed 1s into a clip shorter than that produces zero frames.
  * ffmpeg reports exit code 0 even then, so success is only trusted once the
  * output file is confirmed to actually exist with real content.
+ * @param rotationDegrees Clockwise display rotation from the video's own
+ * metadata (see metadata.ts's readRotation) — without correcting for this,
+ * portrait phone/drone footage stored "sideways" (the common case) would
+ * thumbnail sideways too.
  */
 export function generateVideoThumbnail(
   sourcePath: string,
   relPath: string,
   durationSec?: number,
+  rotationDegrees?: number,
 ): Promise<string | null> {
   const outRel = relPath.replace(/\.[^.]+$/, ".jpg");
   const outAbs = path.join(config.thumbnailDir, outRel);
@@ -64,7 +81,7 @@ export function generateVideoThumbnail(
       "-frames:v",
       "1",
       "-vf",
-      `scale=${THUMB_WIDTH}:-1`,
+      `${rotationFilter(rotationDegrees)}scale=${config.thumbnailWidth}:-1`,
       outAbs,
     ]);
 

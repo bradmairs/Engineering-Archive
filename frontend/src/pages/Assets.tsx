@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Asset } from "../api/types";
+import { useAuth } from "../lib/AuthContext";
 
 const DEFAULT_ASSET_TYPES = [
   // Water supply / distribution (blue family)
@@ -62,12 +63,14 @@ function AssetTreeRows({
   tree,
   assets,
   onSetParent,
+  canEdit,
 }: {
   parentId: string | null;
   depth: number;
   tree: Map<string | null, Asset[]>;
   assets: Asset[];
   onSetParent: (id: string, parentId: string | null) => void;
+  canEdit: boolean;
 }) {
   const children = tree.get(parentId) ?? [];
   if (!children.length) return null;
@@ -100,8 +103,9 @@ function AssetTreeRows({
             <td className="px-3 py-2">
               <select
                 value={a.parentId ?? ""}
+                disabled={!canEdit}
                 onChange={(e) => onSetParent(a.id, e.target.value || null)}
-                className="rounded-md border border-slate-300 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                className="rounded-md border border-slate-300 px-1.5 py-1 text-xs disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
               >
                 <option value="">No parent</option>
                 {assets
@@ -120,6 +124,7 @@ function AssetTreeRows({
             tree={tree}
             assets={assets}
             onSetParent={onSetParent}
+            canEdit={canEdit}
           />
         </Fragment>
       ))}
@@ -129,6 +134,7 @@ function AssetTreeRows({
 
 export default function Assets() {
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
 
@@ -186,7 +192,12 @@ export default function Assets() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div>
-        <h1 className="mb-4 text-xl font-semibold">Assets</h1>
+        <div className="mb-4 flex items-center justify-between">
+          <h1 className="text-xl font-semibold">Assets</h1>
+          <a href={api.assets.exportCsvUrl()} className="text-sm text-brand-600 hover:underline">
+            Export CSV
+          </a>
+        </div>
         <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
           <table className="w-full text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
@@ -206,6 +217,7 @@ export default function Assets() {
                   tree={tree}
                   assets={assets}
                   onSetParent={(id, parentId) => setParent.mutate({ id, parentId })}
+                  canEdit={isAdmin}
                 />
               )}
               {!assets?.length && (
@@ -220,6 +232,7 @@ export default function Assets() {
         </div>
       </div>
 
+      {isAdmin && (
       <div className="space-y-6">
         <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
           <h2 className="mb-3 text-sm font-semibold">Add asset</h2>
@@ -348,6 +361,7 @@ export default function Assets() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

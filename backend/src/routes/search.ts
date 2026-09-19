@@ -50,6 +50,10 @@ export default async function searchRoutes(app: FastifyInstance) {
             { category: { contains: q } },
             { description: { contains: q } },
             { asset: { name: { contains: q } } },
+            // Best-effort OCR text (see services/ocr.ts) — lets a search
+            // match text that's actually inside a scanned drawing/PDF, not
+            // just its filename.
+            { ocrText: { contains: q } },
           ],
         },
         include: { asset: true },

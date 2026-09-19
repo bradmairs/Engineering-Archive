@@ -12,6 +12,8 @@ export interface ExtractedMetadata {
   gpsLat?: number;
   gpsLon?: number;
   gpsAltitude?: number;
+  /** Video only: display rotation in degrees clockwise (0/90/180/270), from ffprobe's rotation metadata. */
+  rotationDegrees?: number;
   raw?: Record<string, unknown>;
 }
 
@@ -51,6 +53,23 @@ interface FfprobeStream {
   width?: number;
   height?: number;
   tags?: Record<string, string>;
+  // Modern ffmpeg reports rotation here (a signed "rotation" field, e.g.
+  // -90) instead of the older, now-deprecated tags.rotate string.
+  side_data_list?: { rotation?: number }[];
+}
+
+/** Normalizes ffprobe's rotation value (which can be negative, e.g. -90) to one of 0/90/180/270 clockwise. */
+function normalizeRotation(degrees: number): number {
+  return ((Math.round(degrees / 90) * 90) % 360 + 360) % 360;
+}
+
+function readRotation(stream: FfprobeStream | undefined): number | undefined {
+  if (!stream) return undefined;
+  const sideData = stream.side_data_list?.find((d) => typeof d.rotation === "number");
+  if (sideData?.rotation !== undefined) return normalizeRotation(-sideData.rotation);
+  const tagRotate = stream.tags?.rotate;
+  if (tagRotate) return normalizeRotation(Number(tagRotate));
+  return undefined;
 }
 
 interface FfprobeOutput {
@@ -122,6 +141,7 @@ export async function extractVideoMetadata(filePath: string): Promise<ExtractedM
     gpsLat: gps?.lat,
     gpsLon: gps?.lon,
     gpsAltitude: gps?.alt,
+    rotationDegrees: readRotation(videoStream),
     raw: { format: probe.format, tags },
   };
 }

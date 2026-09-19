@@ -243,18 +243,31 @@ time the backend starts with an empty user table, from the `ADMIN_USERNAME`
 change it before exposing this beyond your own LAN). After that first
 account exists, those two variables are ignored.
 
-Every login has the same full access (there's no separate admin/viewer
-role — this is built for a one-person/small-team archive, not a public
-multi-tenant one):
+Every login has one of two roles:
 
-- **Users** page — add a login for each person, or remove one (you can't
-  delete your own login while signed into it, or the last remaining login).
+- **Admin** — full access: upload, edit, tag, reassign, delete, run AI
+  analysis/OCR, manage users, download backups, everything.
+- **Viewer** — read-only: can browse, search, download originals/files,
+  view AI descriptions and OCR text, and generate/download site visit
+  reports, but every write request (upload, edit, delete, tag, reassign,
+  bulk actions, user/asset-type management, backups) is rejected with a
+  403, both in the UI (write controls are hidden/disabled) and at the API
+  itself. The first account created on initial startup is always an admin;
+  every login created after that defaults to **viewer** unless you pick
+  "Admin" on the create-login form.
+
+- **Users** page (admin-only) — add a login for each person (choosing its
+  role), change an existing login's role from a dropdown, or remove one.
+  You can't change your own role, delete your own login while signed into
+  it, delete or demote the last remaining admin, or delete the last
+  remaining login — there's always at least one way in.
 - **Account** page — change your own password (this also signs out every
   *other* session for your login) and see/revoke your active sessions.
-- **Audit log** (linked from the Users page) — every reassignment, retag,
-  rename, delete, user/asset change, and login attempt (successful or
-  failed, with the source IP) is recorded with who did it and when. Failed
-  logins are highlighted so a brute-force attempt is easy to spot.
+- **Audit log** (linked from the Users page, admin-only) — every
+  reassignment, retag, rename, delete, user/asset/role change, and login
+  attempt (successful or failed, with the source IP) is recorded with who
+  did it and when. Failed logins are highlighted so a brute-force attempt
+  is easy to spot.
 
 A session lasts `SESSION_TTL_DAYS` (30 by default) and is stored as an
 `httpOnly` cookie, so it isn't reachable from page scripts. Set
@@ -304,10 +317,18 @@ Built in, regardless of how you deploy it:
   Security` (only enforced by browsers once you're actually on HTTPS).
 - **Failed-login logging** — see the Audit log bullet above.
 
+- **Role-based access control** — see [Users & login](#users--login). Every
+  non-`GET` request is rejected for a viewer login at the API layer
+  (`blockViewerWrites`), not just hidden in the UI, and a handful of
+  identity/security-sensitive routes (users, audit log, API keys, backup)
+  require admin regardless of HTTP method.
+- **Database backups** — see [Backup & disaster
+  recovery](#backup--disaster-recovery) below. Keep at least one recent
+  backup somewhere other than the NAS this app runs on.
+
 Not built in yet — see [Suggested features to build
-next](#suggested-features-to-build-next) for 2FA/passkeys and role-based
-permissions if you want stronger guarantees than a single-tier password
-login.
+next](#suggested-features-to-build-next) for 2FA/passkeys and IP
+allowlisting if you want stronger guarantees than a password login.
 
 ## AI photo/video analysis (optional)
 
@@ -351,6 +372,93 @@ time to the very first scan of a large backlog. If Ollama is unreachable or
 times out, the photo is just left un-analyzed and retried on the next scan
 — it never fails the scan itself.
 
+## Site visit reports
+
+From an asset's detail page (admin only to generate; anyone can view/
+download), fill in an optional date range and notes and click "Generate
+PDF" — it builds a PDF of that asset's photos (cover page with your notes,
+one page per photo) and **saves it** as a record under that asset, rather
+than just streaming a throwaway download like before. Past reports are
+listed underneath with who generated them and when, a download link, and
+an admin-only delete button. Deleting an asset also deletes its saved
+reports.
+
+## Backup & disaster recovery
+
+The **Users** page (admin-only) has a "Download database backup" link —
+it triggers `GET /api/backup`, which uses SQLite's `VACUUM INTO` to take a
+consistent snapshot of the live database (safe even with concurrent
+writes; never a raw file copy, which could catch SQLite mid-write) and
+streams it down as a timestamped `.db` file. This only backs up the
+database (assets, tags, users, audit log, saved searches, report/API-key
+metadata) — your actual media and file originals live on the NAS volumes
+you mounted at `MEDIA_ROOT`/`FILES_ROOT` and should be backed up by
+whatever already backs up that storage (the database alone is enough to
+lose everything organizationally if it's gone, even with the files intact
+on disk). Keep at least one copy of both somewhere other than the NAS this
+app runs on.
+
+## Thumbnail/video quality & rotation
+
+- `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` (defaults `480` / `78`) control
+  the size and JPEG quality of generated photo/video thumbnails — raise
+  `THUMBNAIL_WIDTH` for a sharper gallery grid at the cost of more disk
+  space and slower scans, or lower it on constrained hardware.
+- Video thumbnails are generated with the correct orientation
+  automatically — rotation metadata written by phones/drones (both the
+  modern `side_data_list` rotation and the legacy `rotate` tag) is read
+  during ffprobe metadata extraction and applied as an explicit ffmpeg
+  filter, so a video shot in portrait or upside-down no longer produces a
+  sideways/upside-down thumbnail.
+
+## OCR (searchable scanned documents)
+
+Set `OCR_ENABLED=true` to extract text from scanned drawings/documents
+(images and PDFs) as they're scanned into the **Files** area, so a
+scanned-and-not-typed document becomes findable by its contents in
+[Search](#search) and the Files page. Runs fully offline — the English
+language model ships as an npm dependency, no network access needed at
+runtime (unlike some OCR setups that fetch language data from a CDN on
+first use, which won't work in an offline/LAN-only deployment).
+
+- Runs automatically during a Files scan for new/changed documents, and is
+  retried automatically for existing documents that haven't been OCR'd
+  yet.
+- On the Files page, a document with no extracted text yet shows an
+  "Extract text" button (admin-only) to run it on demand; once extracted,
+  a text preview is shown (hover for the full text).
+- PDFs are rasterized to images first via `poppler-utils` (bundled in the
+  backend Docker image) before OCR, up to `OCR_MAX_PDF_PAGES` pages
+  (default `3`) — set higher for long scanned document sets, at the cost
+  of slower scans.
+- OCR never fails a scan — if it errors or times out, the document is just
+  left without extracted text and retried on the next scan.
+
+## CSV export
+
+Every list view has an "Export CSV" link that exports the currently
+filtered results (respecting whatever search/filter/tag/date-range is
+applied) as a CSV file, suitable for opening in Excel or importing
+elsewhere:
+
+- **Gallery** — photos/videos, with capture date, GPS, location, tags, and
+  review status.
+- **Files** — documents/drawings/spreadsheets, with category, asset,
+  description, and revision label.
+- **Assets** — the full asset list, with type, parent, description,
+  coordinates/address, and media/file counts.
+
+## Installable app (PWA)
+
+The web app is installable — on a phone, "Add to Home Screen" (iOS Safari)
+or the install prompt (Android Chrome) adds it as a standalone app icon
+that opens without browser chrome; on desktop, most Chromium browsers show
+an install icon in the address bar. This only caches the app shell
+(HTML/CSS/JS/icons) for a faster, more native-feeling launch — API calls
+are always live, never cached, so you always see current data and it
+still requires a network connection to actually load your archive (this
+isn't an offline-capable app, just an installable one).
+
 ## Local development
 
 Requires Node 20+.
@@ -392,22 +500,18 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `COOKIE_SECURE`               | `false`                      | Set `true` only if served over HTTPS                     |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
 | `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |
+| `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` | `480` / `78`        | Generated thumbnail size/JPEG quality — see [Thumbnail/video quality & rotation](#thumbnailvideo-quality--rotation) |
+| `OCR_ENABLED`                 | `false`                      | Extract searchable text from scanned documents — see [OCR](#ocr-searchable-scanned-documents) |
+| `OCR_MAX_PDF_PAGES`           | `3`                           | Max pages OCR'd per scanned PDF                          |
 
 ## Suggested features to build next
 
-Roughly in order of value for a one-person/small-team engineering archive:
-
-- **Role-based permissions** — every login currently has identical full
-  access; a read-only/viewer role would help once people outside the core
-  team need access.
-- **Persisted site visit reports** — the PDF report is generated fresh each
-  time; saving a snapshot (with its notes) as a record you can look back on
-  would round it out.
-- **Thumbnail/video transcode quality options** and **EXIF-based rotation
-  fixes** for oddly-oriented drone/phone footage.
-- **Push/email notifications** — e.g. a daily digest of new items that need
-  review, or an alert when a scan fails.
+- **IP allowlisting** — restrict the API to a set of known source IPs/CIDR
+  ranges, for an extra layer beyond login rate limiting if this is exposed
+  to the internet.
 - **Two-factor auth / passkeys** — stronger login options than a password
   alone, for archives exposed beyond a trusted LAN.
+- **Push/email notifications** — e.g. a daily digest of new items that need
+  review, or an alert when a scan fails.
 
 Tell me which of these (or anything else) you want next and I'll build it.

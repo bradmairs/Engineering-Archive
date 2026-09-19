@@ -17,9 +17,11 @@ FROM node:20-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# ffmpeg/ffprobe for video metadata + thumbnails; openssl for the Prisma engine.
+# ffmpeg/ffprobe for video metadata + thumbnails; openssl for the Prisma
+# engine; poppler-utils (pdftoppm) rasterizes PDF pages for OCR (see
+# services/ocr.ts) — only used when OCR_ENABLED=true.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg openssl ca-certificates \
+  && apt-get install -y --no-install-recommends ffmpeg openssl ca-certificates poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./

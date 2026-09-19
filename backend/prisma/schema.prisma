@@ -43,8 +43,9 @@ model Asset {
   updatedAt DateTime @updatedAt
 
   mediaItems          MediaItem[]
-  aiSuggestedForMedia MediaItem[]    @relation("AiSuggestedAsset")
+  aiSuggestedForMedia MediaItem[]       @relation("AiSuggestedAsset")
   fileDocuments       FileDocument[]
+  siteVisitReports    SiteVisitReport[]
 
   @@index([assetTypeId])
   @@index([parentId])
@@ -149,6 +150,12 @@ model FileDocument {
   revisionOf    FileDocument?  @relation("FileRevisions", fields: [revisionOfId], references: [id])
   revisions     FileDocument[] @relation("FileRevisions")
 
+  // Best-effort OCR text (see services/ocr.ts) — null until extracted (or if
+  // OCR is disabled, or the file type isn't supported). Purely for search;
+  // never shown as an editable field.
+  ocrText  String?
+  ocrRanAt DateTime?
+
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
@@ -186,6 +193,11 @@ model User {
   id           String   @id @default(cuid())
   username     String   @unique
   passwordHash String
+  // "admin" (full access) | "viewer" (read-only — every write route is
+  // blocked at the API level, not just hidden in the UI). The bootstrapped
+  // first account is always "admin"; new logins default to "viewer" unless
+  // explicitly created as admin.
+  role         String   @default("admin")
   createdAt    DateTime @default(now())
 
   sessions Session[]
@@ -228,6 +240,26 @@ model SavedSearch {
   createdAt DateTime @default(now())
 
   @@index([scope])
+}
+
+// A saved snapshot of a generated site-visit PDF (see routes/reports.ts) —
+// the actual file lives under APP_DATA_DIR/reports/, this row is just the
+// index/metadata. Kept as a durable record even if the underlying photos
+// are later reassigned or deleted, unlike the on-demand generation itself.
+model SiteVisitReport {
+  id         String    @id @default(cuid())
+  assetId    String
+  asset      Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  title      String
+  notes      String?
+  fromDate   DateTime?
+  toDate     DateTime?
+  photoCount Int
+  fileName   String // relative filename under the reports directory
+  createdAt  DateTime  @default(now())
+  createdBy  String? // username, denormalized like AuditLog
+
+  @@index([assetId])
 }
 
 model ScanRun {
