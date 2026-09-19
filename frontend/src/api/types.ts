@@ -71,8 +71,86 @@ export interface Asset {
   parentId: string | null;
   createdAt: string;
   updatedAt: string;
+  deletedAt: string | null;
+  inspectionIntervalDays: number | null;
+  lastInspectedAt: string | null;
+  serviceAreaGeoJson: string | null;
   _count?: { mediaItems: number; fileDocuments: number; children: number };
 }
+
+export interface ShareLink {
+  id: string;
+  token: string;
+  kind: "asset" | "report";
+  assetId: string | null;
+  reportId: string | null;
+  expiresAt: string;
+  expired: boolean;
+  createdAt: string;
+  createdBy: string | null;
+  url: string;
+}
+
+export interface TrashedMedia {
+  id: string;
+  fileName: string;
+  relPath: string;
+  kind: MediaKind;
+  deletedAt: string;
+}
+
+export interface TrashedAsset {
+  id: string;
+  name: string;
+  deletedAt: string;
+}
+
+export interface TrashResponse {
+  media: TrashedMedia[];
+  assets: TrashedAsset[];
+  retentionDays: number;
+}
+
+export interface InspectionDue {
+  id: string;
+  name: string;
+  inspectionIntervalDays: number;
+  lastInspectedAt: string | null;
+  createdAt: string;
+  dueAt: string;
+  overdue: boolean;
+}
+
+export interface StorageStats {
+  totalMediaBytes: number;
+  totalFileBytes: number;
+  topAssets: { assetId: string; name: string; mediaBytes: number; fileBytes: number }[];
+  mediaVolume: { freeBytes: number; totalBytes: number } | null;
+  filesVolume: { freeBytes: number; totalBytes: number } | null;
+}
+
+export interface PublicShareAsset {
+  kind: "asset";
+  expiresAt: string;
+  asset: { name: string; type: string | null; description: string | null; address: string | null };
+  media: { id: string; fileName: string; kind: MediaKind; capturedAt: string | null; hasThumbnail: boolean }[];
+  files: { id: string; fileName: string; category: string | null; fileSize: number }[];
+}
+
+export interface PublicShareReport {
+  kind: "report";
+  expiresAt: string;
+  report: {
+    title: string;
+    notes: string | null;
+    fromDate: string | null;
+    toDate: string | null;
+    photoCount: number;
+    createdAt: string;
+  };
+}
+
+export type PublicShare = PublicShareAsset | PublicShareReport;
 
 export interface Tag {
   id: string;
@@ -209,4 +287,10 @@ export interface Stats {
   aiAnalyzed: number;
   aiSuggestionsPending: number;
   ocrEnabled: boolean;
+}
+
+export interface CsvImportResult {
+  created: number;
+  updated: number;
+  warnings: string[];
 }

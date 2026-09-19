@@ -42,13 +42,32 @@ model Asset {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Soft delete: hidden from every normal listing once set, but the row (and
+  // any media/files still pointing at it) stays intact so it can be restored
+  // from the Trash page. Only actually removed once permanently deleted or
+  // purged after the retention window (see services/trash.ts).
+  deletedAt DateTime?
+
+  // Manual maintenance scheduling — no separate inspection log, just "when
+  // was this last checked" and "how often should it be". Both null means
+  // this asset doesn't track inspections at all (not shown as due/overdue).
+  inspectionIntervalDays Int?
+  lastInspectedAt        DateTime?
+
+  // Optional coverage/service-area polygon, stored as a raw GeoJSON
+  // Feature/Geometry string and rendered as an overlay on the Map page.
+  // Edited as raw GeoJSON text rather than drawn interactively.
+  serviceAreaGeoJson String?
+
   mediaItems          MediaItem[]
   aiSuggestedForMedia MediaItem[]       @relation("AiSuggestedAsset")
   fileDocuments       FileDocument[]
   siteVisitReports    SiteVisitReport[]
+  shareLinks          ShareLink[]
 
   @@index([assetTypeId])
   @@index([parentId])
+  @@index([deletedAt])
 }
 
 model Tag {
@@ -100,6 +119,11 @@ model MediaItem {
   asset       Asset?  @relation(fields: [assetId], references: [id])
   needsReview Boolean @default(true) // true until a human confirms the auto-matched asset
 
+  // Soft delete (see Asset.deletedAt) — the original file on disk is left in
+  // place until permanently deleted/purged, so the scanner recognizes it as
+  // already-tracked (by relPath) and doesn't re-ingest it as a new item.
+  deletedAt DateTime?
+
   // Best-effort local vision-model analysis (see services/aiAnalysis.ts).
   // Purely advisory — nothing here is applied automatically. aiAnalyzedAt
   // is set once analysis has been attempted (even if nothing useful came
@@ -123,6 +147,7 @@ model MediaItem {
   @@index([aiSuggestedAssetId])
   @@index([capturedAt])
   @@index([kind])
+  @@index([deletedAt])
 }
 
 model FileDocument {
@@ -259,7 +284,34 @@ model SiteVisitReport {
   createdAt  DateTime  @default(now())
   createdBy  String? // username, denormalized like AuditLog
 
+  shareLinks ShareLink[]
+
   @@index([assetId])
+}
+
+// A time-limited, unauthenticated link to either a whole asset's media/files
+// (kind = "asset") or a single saved site visit report (kind = "report") —
+// for handing something to a contractor/client without creating them a
+// login. Looked up by `token` alone (no other auth) via routes/publicShare.ts;
+// expired links 404/410 rather than being auto-deleted, so an admin can see
+// they existed in the create form's "existing links" list.
+model ShareLink {
+  id       String @id @default(cuid())
+  token    String @unique
+  kind     String // "asset" | "report"
+
+  assetId String?
+  asset   Asset?  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  reportId String?
+  report   SiteVisitReport? @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  createdBy String?
+
+  @@index([assetId])
+  @@index([reportId])
 }
 
 model ScanRun {

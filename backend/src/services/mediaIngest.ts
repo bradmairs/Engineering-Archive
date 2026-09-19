@@ -35,7 +35,7 @@ export async function runAiAnalysis(item: {
 
     const candidates = item.assetId
       ? []
-      : await prisma.asset.findMany({ select: { id: true, name: true, description: true } });
+      : await prisma.asset.findMany({ where: { deletedAt: null }, select: { id: true, name: true, description: true } });
 
     const result = await analyzeMediaItem(
       imagePath,

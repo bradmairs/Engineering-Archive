@@ -5,7 +5,7 @@ import { haversineMeters } from "./geo.js";
 
 export async function findNearestAsset(lat: number, lon: number): Promise<string | null> {
   const assets = await prisma.asset.findMany({
-    where: { lat: { not: null }, lon: { not: null } },
+    where: { deletedAt: null, lat: { not: null }, lon: { not: null } },
     select: { id: true, lat: true, lon: true },
   });
 
@@ -27,7 +27,7 @@ export async function findAssetByFolderName(relPath: string): Promise<string | n
   // Try the most specific (deepest) folder first, then walk up.
   for (const segment of [...segments].reverse()) {
     const match = await prisma.asset.findFirst({
-      where: { name: { equals: segment } },
+      where: { name: { equals: segment }, deletedAt: null },
     });
     if (match) return match.id;
   }

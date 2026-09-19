@@ -6,18 +6,24 @@ import type {
   AuditLogEntry,
   AuthSession,
   AuthUser,
+  CsvImportResult,
   DuplicatesResponse,
   FileDocument,
+  InspectionDue,
   MediaGeoItem,
   MediaItem,
   Paginated,
+  PublicShare,
   Role,
   SavedSearch,
   ScanRun,
   SearchResponse,
+  ShareLink,
   SiteVisitReport,
   Stats,
+  StorageStats,
   Tag,
+  TrashResponse,
   UserAccount,
 } from "./types";
 
@@ -44,7 +50,9 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
 }
 
 export const api = {
-  stats: () => request<Stats>("/stats"),
+  stats: Object.assign(() => request<Stats>("/stats"), {
+    storage: () => request<StorageStats>("/stats/storage"),
+  }),
   search: (q: string) => request<SearchResponse>(`/search${qs({ q })}`),
 
   auth: {
@@ -111,6 +119,44 @@ export const api = {
     remove: (id: string) => request<void>(`/assets/${id}`, { method: "DELETE" }),
     exportUrl: (id: string) => `${BASE}/assets/${id}/export`,
     exportCsvUrl: () => `${BASE}/assets/export.csv`,
+    markInspected: (id: string) => request<Asset>(`/assets/${id}/mark-inspected`, { method: "POST" }),
+    inspectionsDue: () => request<InspectionDue[]>("/assets/inspections-due"),
+    importCsv: async (file: File): Promise<CsvImportResult> => {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${BASE}/assets/import.csv`, { method: "POST", body: form });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+      }
+      return res.json() as Promise<CsvImportResult>;
+    },
+  },
+
+  trash: {
+    list: () => request<TrashResponse>("/trash"),
+    restoreMedia: (id: string) => request<void>(`/trash/media/${id}/restore`, { method: "POST" }),
+    purgeMedia: (id: string) => request<void>(`/trash/media/${id}`, { method: "DELETE" }),
+    restoreAsset: (id: string) => request<void>(`/trash/assets/${id}/restore`, { method: "POST" }),
+    purgeAsset: (id: string) => request<void>(`/trash/assets/${id}`, { method: "DELETE" }),
+  },
+
+  shareLinks: {
+    list: (params: { assetId?: string; reportId?: string } = {}) =>
+      request<ShareLink[]>(`/share-links${qs(params)}`),
+    create: (data: { kind: "asset" | "report"; assetId?: string; reportId?: string; expiresInDays?: number }) =>
+      request<ShareLink>("/share-links", { method: "POST", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/share-links/${id}`, { method: "DELETE" }),
+  },
+
+  publicShare: {
+    get: (token: string) => request<PublicShare>(`/public/share/${token}`),
+    reportDownloadUrl: (token: string) => `${BASE}/public/share/${token}/report.pdf`,
+    mediaThumbnailUrl: (token: string, mediaId: string) =>
+      `${BASE}/public/share/${token}/media/${mediaId}/thumbnail`,
+    mediaOriginalUrl: (token: string, mediaId: string) =>
+      `${BASE}/public/share/${token}/media/${mediaId}/original`,
+    fileDownloadUrl: (token: string, fileId: string) => `${BASE}/public/share/${token}/files/${fileId}/download`,
   },
 
   reports: {

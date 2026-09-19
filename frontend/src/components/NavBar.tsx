@@ -13,6 +13,7 @@ const links = [
   { to: "/duplicates", label: "Duplicates" },
   { to: "/integrations", label: "Integrations", adminOnly: true },
   { to: "/users", label: "Users", adminOnly: true },
+  { to: "/trash", label: "Trash", adminOnly: true },
 ];
 
 export default function NavBar({

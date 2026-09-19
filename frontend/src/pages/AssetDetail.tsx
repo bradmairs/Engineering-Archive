@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import MediaCard from "../components/MediaCard";
 import { useAuth } from "../lib/AuthContext";
-import { formatBytes, formatDateTime } from "../lib/format";
+import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 
 export default function AssetDetail() {
   const { id } = useParams<{ id: string }>();
@@ -14,8 +14,15 @@ export default function AssetDetail() {
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportNotes, setReportNotes] = useState("");
+  const [intervalDays, setIntervalDays] = useState("");
+  const [serviceArea, setServiceArea] = useState("");
 
   const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
+
+  useEffect(() => {
+    setIntervalDays(asset?.inspectionIntervalDays ? String(asset.inspectionIntervalDays) : "");
+    setServiceArea(asset?.serviceAreaGeoJson ?? "");
+  }, [asset?.id, asset?.inspectionIntervalDays, asset?.serviceAreaGeoJson]);
   const { data: media } = useQuery({
     queryKey: ["media", { assetId: id }],
     queryFn: () => api.media.list({ assetId: id, pageSize: 24 }),
@@ -51,7 +58,66 @@ export default function AssetDetail() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["site-visit-reports", id] }),
   });
 
+  const { data: shareLinks } = useQuery({
+    queryKey: ["share-links", "asset", id],
+    queryFn: () => api.shareLinks.list({ assetId: id }),
+    enabled: !!id && isAdmin,
+  });
+
+  const createShareLink = useMutation({
+    mutationFn: () => api.shareLinks.create({ kind: "asset", assetId: id!, expiresInDays: 14 }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["share-links", "asset", id] }),
+  });
+
+  const revokeShareLink = useMutation({
+    mutationFn: (linkId: string) => api.shareLinks.remove(linkId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["share-links", "asset", id] }),
+  });
+
+  const shareReport = useMutation({
+    mutationFn: (reportId: string) => api.shareLinks.create({ kind: "report", reportId, expiresInDays: 14 }),
+    onSuccess: (link) => {
+      navigator.clipboard?.writeText(link.url).catch(() => undefined);
+      window.prompt("Share link copied to clipboard (also shown below) — expires in 14 days:", link.url);
+    },
+  });
+
+  const markInspected = useMutation({
+    mutationFn: () => api.assets.markInspected(id!),
+    onSuccess: (updated) => queryClient.setQueryData(["assets", id], (prev: typeof asset) => ({ ...prev, ...updated })),
+  });
+
+  const saveMaintenance = useMutation({
+    mutationFn: () =>
+      api.assets.update(id!, {
+        inspectionIntervalDays: intervalDays.trim() ? Number(intervalDays) : null,
+      }),
+    onSuccess: (updated) => queryClient.setQueryData(["assets", id], (prev: typeof asset) => ({ ...prev, ...updated })),
+  });
+
+  const saveServiceArea = useMutation({
+    mutationFn: () => api.assets.update(id!, { serviceAreaGeoJson: serviceArea.trim() || null }),
+    onSuccess: (updated) => queryClient.setQueryData(["assets", id], (prev: typeof asset) => ({ ...prev, ...updated })),
+    onError: () => window.alert("Couldn't save — check that this is valid GeoJSON."),
+  });
+
+  const deleteAsset = useMutation({
+    mutationFn: () => api.assets.remove(id!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      navigate("/assets");
+    },
+  });
+
   if (!asset) return <p className="text-slate-500">Loading…</p>;
+
+  const dueAt = asset.inspectionIntervalDays
+    ? new Date(
+        new Date(asset.lastInspectedAt ?? asset.createdAt).getTime() +
+          asset.inspectionIntervalDays * 24 * 60 * 60 * 1000,
+      )
+    : null;
+  const overdue = dueAt ? dueAt < new Date() : false;
 
   return (
     <div>
@@ -75,14 +141,28 @@ export default function AssetDetail() {
             </a>
           )}
         </div>
-        {((media?.total ?? 0) > 0 || (files?.total ?? 0) > 0) && (
-          <a
-            href={api.assets.exportUrl(asset.id)}
-            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            Download all as zip
-          </a>
-        )}
+        <div className="flex shrink-0 gap-2">
+          {((media?.total ?? 0) > 0 || (files?.total ?? 0) > 0) && (
+            <a
+              href={api.assets.exportUrl(asset.id)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Download all as zip
+            </a>
+          )}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                if (window.confirm(`Move "${asset.name}" to Trash? Its media/files stay assigned and can be restored.`)) {
+                  deleteAsset.mutate();
+                }
+              }}
+              className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/30"
+            >
+              Delete asset
+            </button>
+          )}
+        </div>
       </div>
 
       <section className="mb-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
@@ -148,12 +228,20 @@ export default function AssetDetail() {
                   </p>
                 </div>
                 {isAdmin && (
-                  <button
-                    onClick={() => removeReport.mutate(r.id)}
-                    className="shrink-0 text-xs text-red-600 hover:underline"
-                  >
-                    Delete
-                  </button>
+                  <div className="flex shrink-0 gap-3">
+                    <button
+                      onClick={() => shareReport.mutate(r.id)}
+                      className="text-xs text-brand-600 hover:underline"
+                    >
+                      Share
+                    </button>
+                    <button
+                      onClick={() => removeReport.mutate(r.id)}
+                      className="text-xs text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 )}
               </li>
             ))}
@@ -207,6 +295,128 @@ export default function AssetDetail() {
           <p className="text-sm text-slate-500">No files assigned to this asset yet.</p>
         )}
       </section>
+
+      <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <h2 className="mb-3 text-sm font-semibold">Maintenance</h2>
+        {asset.inspectionIntervalDays ? (
+          <p className="mb-3 text-sm">
+            Inspect every {asset.inspectionIntervalDays} days — next due{" "}
+            <span className={overdue ? "font-medium text-red-600" : ""}>{formatDate(dueAt!.toISOString())}</span>
+            {overdue && " (overdue)"}.
+            {asset.lastInspectedAt && (
+              <span className="text-slate-500"> Last inspected {formatDate(asset.lastInspectedAt)}.</span>
+            )}
+          </p>
+        ) : (
+          <p className="mb-3 text-sm text-slate-500">No inspection schedule set for this asset.</p>
+        )}
+        {isAdmin && (
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-500">Inspect every (days)</label>
+              <input
+                type="number"
+                min={1}
+                value={intervalDays}
+                onChange={(e) => setIntervalDays(e.target.value)}
+                placeholder="e.g. 180"
+                className="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <button
+              onClick={() => saveMaintenance.mutate()}
+              disabled={saveMaintenance.isPending}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Save
+            </button>
+            {asset.inspectionIntervalDays && (
+              <button
+                onClick={() => markInspected.mutate()}
+                disabled={markInspected.isPending}
+                className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                Mark inspected today
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {isAdmin && (
+        <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <h2 className="mb-3 text-sm font-semibold">Service area</h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Optional coverage/service-area polygon, as raw GeoJSON (a Feature or Geometry object) — shown as an
+            overlay for this asset on the Map page.
+          </p>
+          <textarea
+            value={serviceArea}
+            onChange={(e) => setServiceArea(e.target.value)}
+            placeholder='{"type":"Polygon","coordinates":[[[151.20,-33.87],...]]}'
+            rows={4}
+            className="w-full rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button
+            onClick={() => saveServiceArea.mutate()}
+            disabled={saveServiceArea.isPending}
+            className="mt-2 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            Save
+          </button>
+        </section>
+      )}
+
+      {isAdmin && (
+        <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Share links</h2>
+            <button
+              onClick={() => createShareLink.mutate()}
+              disabled={createShareLink.isPending}
+              className="text-xs text-brand-600 hover:underline"
+            >
+              + Create share link
+            </button>
+          </div>
+          <p className="mb-3 text-xs text-slate-500">
+            Gives anyone with the link read-only access to this asset's media/files for 14 days — no login needed.
+            Handy for sharing with a contractor or client.
+          </p>
+          {shareLinks?.length ? (
+            <ul className="space-y-2 text-sm">
+              {shareLinks.map((link) => (
+                <li
+                  key={link.id}
+                  className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 dark:border-slate-800"
+                >
+                  <div className="min-w-0">
+                    <button
+                      onClick={() => navigator.clipboard?.writeText(link.url)}
+                      className="truncate text-left text-brand-600 hover:underline"
+                      title="Click to copy"
+                    >
+                      {link.url}
+                    </button>
+                    <p className="text-xs text-slate-500">
+                      {link.expired ? "Expired" : `Expires ${formatDateTime(link.expiresAt)}`}
+                      {link.createdBy ? ` · created by ${link.createdBy}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => revokeShareLink.mutate(link.id)}
+                    className="shrink-0 text-xs text-red-600 hover:underline"
+                  >
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">No share links yet.</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

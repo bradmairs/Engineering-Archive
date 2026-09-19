@@ -11,6 +11,7 @@ export async function runSearch(q: string) {
   const [assets, media, files] = await Promise.all([
     prisma.asset.findMany({
       where: {
+        deletedAt: null,
         OR: [{ name: { contains: q } }, { description: { contains: q } }, { address: { contains: q } }],
       },
       include: { assetType: true },
@@ -19,6 +20,7 @@ export async function runSearch(q: string) {
     }),
     prisma.mediaItem.findMany({
       where: {
+        deletedAt: null,
         OR: [
           { fileName: { contains: q } },
           { relPath: { contains: q } },
