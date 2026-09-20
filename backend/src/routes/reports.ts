@@ -8,6 +8,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
+import { parseDate } from "../utils/validate.js";
 
 function sanitizeAssetName(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "asset";
@@ -106,6 +107,16 @@ export default async function reportRoutes(app: FastifyInstance) {
       if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
 
       const { from, to, notes, title } = req.body ?? {};
+      if (title !== undefined && title !== null && typeof title !== "string") {
+        return reply.code(400).send({ error: "title must be a string" });
+      }
+      if (notes !== undefined && notes !== null && typeof notes !== "string") {
+        return reply.code(400).send({ error: "notes must be a string" });
+      }
+      for (const [field, value] of [["from", from], ["to", to]] as const) {
+        const parsed = parseDate(value, field);
+        if (!parsed.ok) return reply.code(400).send({ error: parsed.error });
+      }
       const items = await prisma.mediaItem.findMany({
         where: {
           assetId: asset.id,

@@ -8,6 +8,7 @@ import { config, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../config.js";
 import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
 import { ingestMediaFile } from "../services/mediaIngest.js";
+import { parseCoordinate, parseDate } from "../utils/validate.js";
 
 function sanitizeSegment(input: string): string {
   return input.replace(/[/\\:*?"<>|]/g, "_").trim().slice(0, 100) || "unknown";
@@ -67,6 +68,18 @@ export default async function ingestRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: `Unsupported file type '${ext}'` });
       }
 
+      // Validate the caller-supplied metadata before writing anything: a bad
+      // takenAt used to throw *after* the file was already saved, leaving an
+      // orphaned upload behind and a 500 instead of a 400.
+      const takenAtParsed = parseDate(takenAt, "takenAt");
+      const latParsed = parseCoordinate(latitude, "latitude", 90);
+      const lonParsed = parseCoordinate(longitude, "longitude", 180);
+      const metaError = [takenAtParsed, latParsed, lonParsed].find((p) => !p.ok);
+      if (metaError && !metaError.ok) {
+        await filePart.toBuffer().catch(() => undefined);
+        return reply.code(400).send({ error: metaError.error });
+      }
+
       const folderSegments = ["APD Imports", sanitizeSegment(projectName || "Unassigned")];
       if (siteVisitId) folderSegments.push(sanitizeSegment(siteVisitId));
       const fileName = `${Date.now()}-${sanitizeSegment(filePart.filename || `photo${ext}`)}`;
@@ -84,9 +97,9 @@ export default async function ingestRoutes(app: FastifyInstance) {
         kind,
         fileSize: stat.size,
         modifiedAt: stat.mtime,
-        overrideGpsLat: latitude ? Number(latitude) : undefined,
-        overrideGpsLon: longitude ? Number(longitude) : undefined,
-        overrideCapturedAt: takenAt ? new Date(takenAt) : undefined,
+        overrideGpsLat: latParsed.ok ? latParsed.value : undefined,
+        overrideGpsLon: lonParsed.ok ? lonParsed.value : undefined,
+        overrideCapturedAt: takenAtParsed.ok ? takenAtParsed.value : undefined,
         explicitAssetId,
         markReviewed: explicitAssetId !== undefined,
         externalSource,

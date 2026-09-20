@@ -9,6 +9,7 @@ import { runAiAnalysis } from "../services/mediaIngest.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
+import { parseDate } from "../utils/validate.js";
 
 const MEDIA_DETAIL_INCLUDE = {
   asset: { include: { assetType: true } },
@@ -50,8 +51,19 @@ function buildMediaWhere(query: ListQuery): Record<string, unknown> {
   return where;
 }
 
+/** Returns a message if the list/export query has a malformed date, so the route can answer 400 instead of letting Prisma throw a 500. */
+function mediaQueryError(query: ListQuery): string | null {
+  for (const [field, value] of [["from", query.from], ["to", query.to]] as const) {
+    const parsed = parseDate(value, field);
+    if (!parsed.ok) return parsed.error;
+  }
+  return null;
+}
+
 export default async function mediaRoutes(app: FastifyInstance) {
-  app.get<{ Querystring: ListQuery }>("/api/media", async (req) => {
+  app.get<{ Querystring: ListQuery }>("/api/media", async (req, reply) => {
+    const queryError = mediaQueryError(req.query);
+    if (queryError) return reply.code(400).send({ error: queryError });
     const where = buildMediaWhere(req.query);
     const page = Math.max(1, Number(req.query.page ?? 1));
     const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 60)));
@@ -72,6 +84,8 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
   /** Exports the same filtered list as GET /api/media, in full (no pagination), as CSV. */
   app.get<{ Querystring: ListQuery }>("/api/media/export.csv", async (req, reply) => {
+    const queryError = mediaQueryError(req.query);
+    if (queryError) return reply.code(400).send({ error: queryError });
     const where = buildMediaWhere(req.query);
     const items = await prisma.mediaItem.findMany({
       where,
