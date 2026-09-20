@@ -41,6 +41,14 @@ export const config = {
 
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
 
+  // How many reverse-proxy hops sit between the internet and this process,
+  // used to work out the real client IP from X-Forwarded-For (which drives
+  // the login rate limit and the audit log). The bundled nginx is one hop;
+  // add one for every extra proxy in front of it (e.g. Nginx Proxy Manager
+  // or Caddy = 2). Too high lets a client spoof its IP to dodge the rate
+  // limit; too low buckets every visitor under the proxy's own address.
+  trustProxyHops: Number(process.env.TRUST_PROXY_HOPS ?? 1),
+
   // WebUI login. The first account is bootstrapped from these on startup if
   // no users exist yet (see services/bootstrapAdmin.ts) — leave unset after
   // that, it's only consulted while the User table is empty.

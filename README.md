@@ -297,6 +297,14 @@ putting this behind a public domain/reverse proxy, go through this list:
   cookie back over HTTP).
 - Put this behind a reverse proxy that terminates TLS (Caddy, nginx,
   Cloudflare Tunnel, etc.) — the app itself doesn't do TLS termination.
+- **`TRUST_PROXY_HOPS`** — set it to the number of proxies in front of the
+  backend (default `1` = just the bundled nginx; `2` behind Nginx Proxy
+  Manager/Caddy/Traefik; add one more for Cloudflare). It's how the app
+  works out the real client IP for the login rate limit and audit log. Too
+  high lets a client spoof its address to dodge the limit; too low puts every
+  visitor in one shared bucket (an attacker could then lock everyone out).
+  To check yours: `docker logs <frontend container>` shows each request's
+  peer address and `X-Forwarded-For`.
 - Pick a real `ADMIN_PASSWORD` before first startup — see
   [Users & login](#users--login).
 
@@ -306,10 +314,10 @@ Built in, regardless of how you deploy it:
   `LOGIN_RATE_LIMIT_MAX` attempts (default 10) per `LOGIN_RATE_LIMIT_WINDOW`
   (default 5 minutes) per client IP, on top of a more generous whole-API
   ceiling (`RATE_LIMIT_MAX`/`RATE_LIMIT_WINDOW`, default 300/minute) — both
-  tunable in `.env`. Client IPs are read from `X-Forwarded-For`, set by the
-  bundled nginx container from the real connecting address; the backend is
-  never reachable directly (docker-compose only `expose`s it on the internal
-  network), so this can't be spoofed by a client.
+  tunable in `.env`. Client IPs come from `X-Forwarded-For`, counted from the
+  right by `TRUST_PROXY_HOPS` (below) — a client can add fake entries on the
+  left but can't forge the ones your own proxies append, so rotating a fake
+  header doesn't dodge the limit.
 - **Security headers** (set by the frontend's nginx, `frontend/nginx.conf`)
   — a Content-Security-Policy scoped to the app's actual resources (its own
   bundle, same-origin API calls, and the OpenStreetMap tile hosts the Map

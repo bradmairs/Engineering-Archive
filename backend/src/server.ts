@@ -34,14 +34,14 @@ const app = Fastify({
   logger: {
     transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss", ignore: "pid,hostname" } },
   },
-  // Safe in this app's deployment topology: the backend container is never
-  // published to the host/internet directly (docker-compose only `expose`s
-  // it on the compose network) — the only way in is through the bundled
-  // nginx container, which sets X-Forwarded-For/X-Real-IP from the real
-  // connecting client. Without this, every request (and every rate-limit
-  // bucket below) would be attributed to nginx's own container IP instead
-  // of the actual client.
-  trustProxy: true,
+  // The backend is never published directly (docker-compose only `expose`s
+  // it) — everything arrives via the bundled nginx, which *appends* the
+  // address it saw to X-Forwarded-For. `trustProxy: true` would take the
+  // LEFTMOST entry, which the client controls, so rotating a fake
+  // X-Forwarded-For per request defeated the login rate limit entirely.
+  // Trusting an exact hop count instead reads the client from the right,
+  // where only our own proxies write. See TRUST_PROXY_HOPS in config.ts.
+  trustProxy: config.trustProxyHops,
 });
 
 await app.register(cors, { origin: config.corsOrigin, credentials: true });

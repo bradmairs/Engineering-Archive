@@ -26,6 +26,9 @@ services:
       # Set to true once you're served over HTTPS (required if this is
       # reachable from the internet) — see the Security section in README.
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      # Reverse-proxy hops in front of the backend: 1 = just the bundled nginx;
+      # 2 = also behind Nginx Proxy Manager/Caddy/etc. See README security notes.
+      TRUST_PROXY_HOPS: "${TRUST_PROXY_HOPS:-1}"
       RATE_LIMIT_MAX: "${RATE_LIMIT_MAX:-300}"
       RATE_LIMIT_WINDOW: "${RATE_LIMIT_WINDOW:-1 minute}"
       LOGIN_RATE_LIMIT_MAX: "${LOGIN_RATE_LIMIT_MAX:-10}"

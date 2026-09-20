@@ -37,7 +37,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: { username?: string; password?: string } }>(
     "/api/auth/login",
     // Much tighter than the app-wide default (see server.ts) — this is the
-    // actual brute-force defense, keyed by client IP (trustProxy: true).
+    // actual brute-force defense, keyed by client IP (see TRUST_PROXY_HOPS).
     { config: { rateLimit: { max: config.loginRateLimitMax, timeWindow: config.loginRateLimitWindow } } },
     async (req, reply) => {
       const { username, password } = req.body ?? {};
