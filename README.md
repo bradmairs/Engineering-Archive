@@ -321,11 +321,22 @@ Built in, regardless of how you deploy it:
 - **Role-based access control** — see [Users & login](#users--login). Every
   non-`GET` request is rejected for a viewer login at the API layer
   (`blockViewerWrites`), not just hidden in the UI, and a handful of
-  identity/security-sensitive routes (users, audit log, API keys, backup)
-  require admin regardless of HTTP method.
+  identity/security-sensitive routes (users, audit log, API keys, backup,
+  trash, guest share link management) require admin regardless of HTTP
+  method.
 - **Database backups** — see [Backup & disaster
   recovery](#backup--disaster-recovery) below. Keep at least one recent
   backup somewhere other than the NAS this app runs on.
+
+One deliberate, narrow exception to "everything needs a login": **guest
+share links** (`/api/public/share/...`, see [Guest share
+links](#guest-share-links)) are unauthenticated by design, gated only by an
+unguessable random token in the URL and an expiry date, and scoped to
+exactly the one asset or report they were created for — nothing else in
+the API is reachable through them. Only an admin can create one, and
+they're worth treating like any other secret link (a Google Docs share
+link, a Dropbox link): anyone who has the URL has access until it expires
+or is revoked.
 
 Not built in yet — see [Suggested features to build
 next](#suggested-features-to-build-next) for 2FA/passkeys and IP
@@ -449,6 +460,98 @@ elsewhere:
 - **Assets** — the full asset list, with type, parent, description,
   coordinates/address, and media/file counts.
 
+## Trash & recovering deleted items
+
+Deleting a photo/video (from Duplicates, a media detail page, or a bulk
+selection) or an asset doesn't remove it right away — it's moved to
+**Trash** (admin-only, linked from the nav bar) instead. From there you can:
+
+- **Restore** it, putting it right back where it was.
+- **Delete forever**, which actually removes the database record and (for
+  media) the original file/thumbnail on disk immediately.
+
+Anything left in Trash for `TRASH_RETENTION_DAYS` (30 by default) is purged
+automatically — permanently deleted, file included — the next time a scan
+runs (on startup, on the `SCAN_INTERVAL_MINUTES` timer, or triggered
+manually from the Dashboard). A trashed media item's original file is left
+untouched on the NAS the whole time it's recoverable, so the scanner
+correctly recognizes it as already-tracked and won't re-import it as a new
+item; a trashed asset keeps its media/files assigned to it exactly as they
+were, only the asset itself is hidden until restored.
+
+## Guest share links
+
+From an asset's detail page or a saved site visit report, an admin can
+create a **share link** — a random, unguessable URL
+(`/share/<token>`) that works without any login, for handing off to a
+contractor or client:
+
+- An **asset** link gives read-only access to that asset's photos/videos
+  and files (view + download), plus its name/description/address — nothing
+  else about the archive is exposed.
+- A **report** link gives access to just that one PDF.
+
+Links default to expiring in 14 days (a report link created from the
+"Share" button next to a saved report) or whatever you choose when creating
+one from the asset page, up to 365 days; an admin can see every active link
+on that asset and revoke one early at any time. An expired or revoked link
+just 404s — nothing about it lingers accessible. This bypasses the normal
+login entirely by design, so only share what you'd be comfortable putting
+in an email: there's no way to scope a link to "read-only except this one
+file" or track who actually opened it beyond what's in your web server's
+own access logs.
+
+## Bulk asset import (CSV)
+
+The Assets page has an "Import CSV" button (admin-only) alongside "Export
+CSV" — feed it a CSV using the same columns the export produces (only
+`name` is required) to bulk-create or update assets:
+
+- Matched to an existing asset by an exact (case-sensitive) `name` match —
+  found, it's updated in place; not found, it's created.
+- `type` and `parent` are resolved by matching an existing AssetType label
+  / Asset name — neither is auto-created, so a typo just leaves that field
+  unset for that row and shows up as a warning in the import result rather
+  than silently creating a near-duplicate type or asset. Fix the typo (or
+  create the type first) and re-import — re-running only touches rows that
+  still need it.
+- Parents can appear anywhere in the file relative to their children (the
+  import runs in two passes precisely so ordering doesn't matter).
+
+Handy for seeding a whole asset register at once from a spreadsheet you
+already have, or bulk-updating GPS coordinates/descriptions later.
+
+## Storage dashboard & maintenance scheduling
+
+The Dashboard has two extra widgets once there's data to show:
+
+- **Storage** — total space used by media and by files, the largest assets
+  by combined size (linked straight to each one), and a free/total disk
+  gauge for each of the `MEDIA_ROOT`/`FILES_ROOT` volumes that turns red
+  once free space drops below 10%. Disk usage needs the container's
+  filesystem to support `statfs`, which it just quietly omits if not.
+- **Inspections due** — for any asset with a maintenance interval set (see
+  below), the ones coming up soonest, with overdue ones called out.
+
+An asset's detail page has a **Maintenance** section (admin-editable) to
+set "inspect every N days" and record a "Mark inspected today" whenever a
+site visit happens — there's no separate inspection log, just a running
+next-due date computed from the interval and the last time it was marked.
+Leave the interval unset for assets that don't need scheduled inspections;
+they simply don't show up in the widget.
+
+## Map service areas
+
+An asset can optionally have a coverage/service-area polygon — useful for
+network-level assets like a pump station's service zone or a pipeline's
+catchment — set as raw GeoJSON (a `Polygon` or `MultiPolygon`, bare or
+wrapped in a `Feature`) in the **Service area** section of its detail page
+(admin-only to edit). Any asset with one set renders it as a shaded overlay
+on the Map page, in that asset's type color, with a popup naming it. This
+is a text field, not an interactive drawing tool — the easiest way to get
+the coordinates is drawing the shape in a tool like
+[geojson.io](http://geojson.io) and pasting its output in.
+
 ## Installable app (PWA)
 
 The web app is installable — on a phone, "Add to Home Screen" (iOS Safari)
@@ -504,6 +607,7 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` | `480` / `78`        | Generated thumbnail size/JPEG quality — see [Thumbnail/video quality & rotation](#thumbnailvideo-quality--rotation) |
 | `OCR_ENABLED`                 | `false`                      | Extract searchable text from scanned documents — see [OCR](#ocr-searchable-scanned-documents) |
 | `OCR_MAX_PDF_PAGES`           | `3`                           | Max pages OCR'd per scanned PDF                          |
+| `TRASH_RETENTION_DAYS`        | `30`                          | How long a deleted item stays recoverable — see [Trash](#trash--recovering-deleted-items) |
 
 ## Suggested features to build next
 

@@ -6,12 +6,39 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
-import { useEffect } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { useEffect, useMemo } from "react";
+import { GeoJSON as GeoJsonLayer, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import { Link } from "react-router-dom";
+import type { Asset } from "../api/types";
 import { api } from "../api/client";
 import { formatDate } from "../lib/format";
+
+/** Best-effort GeoJSON parse for Asset.serviceAreaGeoJson — invalid/malformed text is just skipped, never thrown. */
+function parseServiceArea(raw: string | null): GeoJSON.GeoJsonObject | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as GeoJSON.GeoJsonObject;
+  } catch {
+    return null;
+  }
+}
+
+/** Flattens a Polygon/MultiPolygon (bare or Feature-wrapped) into [lat, lon] pairs, for fitting the map to it. */
+function extractLatLngs(geojson: GeoJSON.GeoJsonObject): [number, number][] {
+  const geometry = geojson.type === "Feature" ? (geojson as GeoJSON.Feature).geometry : geojson;
+  const points: [number, number][] = [];
+  const rings: number[][][] =
+    geometry.type === "Polygon"
+      ? (geometry as GeoJSON.Polygon).coordinates
+      : geometry.type === "MultiPolygon"
+        ? (geometry as GeoJSON.MultiPolygon).coordinates.flat()
+        : [];
+  for (const ring of rings) {
+    for (const [lon, lat] of ring) points.push([lat, lon]);
+  }
+  return points;
+}
 
 // Leaflet's default marker icon URLs assume a classic asset pipeline and
 // break under Vite's bundling unless re-pointed at the bundled images.
@@ -58,9 +85,19 @@ export default function MapView() {
 
   const locatedAssets = (assets ?? []).filter((a) => a.lat !== null && a.lon !== null);
   const locatedMedia = geoMedia?.items ?? [];
+
+  const serviceAreas = useMemo(
+    () =>
+      (assets ?? [])
+        .map((a) => ({ asset: a, geojson: parseServiceArea(a.serviceAreaGeoJson) }))
+        .filter((x): x is { asset: Asset; geojson: GeoJSON.GeoJsonObject } => x.geojson !== null),
+    [assets],
+  );
+
   const positions: [number, number][] = [
     ...locatedAssets.map((a): [number, number] => [a.lat!, a.lon!]),
     ...locatedMedia.map((m): [number, number] => [m.gpsLat, m.gpsLon]),
+    ...serviceAreas.flatMap((s) => extractLatLngs(s.geojson)),
   ];
   const isLoading = assetsLoading || mediaLoading;
 
@@ -82,6 +119,18 @@ export default function MapView() {
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             <FitBounds positions={positions} />
+            {serviceAreas.map(({ asset, geojson }) => (
+              <GeoJsonLayer
+                key={asset.id}
+                data={geojson}
+                pathOptions={{ color: asset.assetType?.color ?? "#1d4ed8", weight: 2, fillOpacity: 0.15 }}
+                onEachFeature={(_feature, layer) => {
+                  layer.bindPopup(
+                    `<div class="text-sm"><div class="font-medium">${asset.name} — service area</div></div>`,
+                  );
+                }}
+              />
+            ))}
             {locatedAssets.map((a) => (
               <Marker key={a.id} position={[a.lat!, a.lon!]}>
                 <Popup>

@@ -14,11 +14,11 @@ export default async function externalRoutes(app: FastifyInstance) {
   app.get("/api/external/status", read, async () => {
     const [totalMedia, unassignedMedia, needsReview, totalFiles, totalAssets, lastScan] =
       await Promise.all([
-        prisma.mediaItem.count(),
-        prisma.mediaItem.count({ where: { assetId: null } }),
-        prisma.mediaItem.count({ where: { needsReview: true } }),
+        prisma.mediaItem.count({ where: { deletedAt: null } }),
+        prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
+        prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
         prisma.fileDocument.count(),
-        prisma.asset.count(),
+        prisma.asset.count({ where: { deletedAt: null } }),
         prisma.scanRun.findFirst({ orderBy: { startedAt: "desc" } }),
       ]);
 
@@ -41,7 +41,7 @@ export default async function externalRoutes(app: FastifyInstance) {
     async (req) => {
       const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
       const items = await prisma.mediaItem.findMany({
-        where: req.query.assetId ? { assetId: req.query.assetId } : undefined,
+        where: { deletedAt: null, ...(req.query.assetId ? { assetId: req.query.assetId } : {}) },
         orderBy: { importedAt: "desc" },
         take: limit,
         select: {
@@ -93,6 +93,7 @@ export default async function externalRoutes(app: FastifyInstance) {
 
   app.get("/api/external/assets", read, async () => {
     const assets = await prisma.asset.findMany({
+      where: { deletedAt: null },
       orderBy: { name: "asc" },
       include: {
         assetType: { select: { label: true } },
@@ -108,13 +109,14 @@ export default async function externalRoutes(app: FastifyInstance) {
       include: {
         assetType: { select: { label: true } },
         mediaItems: {
+          where: { deletedAt: null },
           orderBy: { capturedAt: "desc" },
           take: 10,
           select: { id: true, fileName: true, kind: true, capturedAt: true },
         },
       },
     });
-    if (!asset) return reply.code(404).send({ error: "not found" });
+    if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
     return asset;
   });
 }

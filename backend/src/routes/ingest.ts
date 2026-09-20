@@ -50,7 +50,7 @@ export default async function ingestRoutes(app: FastifyInstance) {
       let explicitAssetId: string | undefined;
       if (assetId) {
         const asset = await prisma.asset.findUnique({ where: { id: assetId } });
-        if (!asset) {
+        if (!asset || asset.deletedAt) {
           await filePart.toBuffer().catch(() => undefined);
           return reply.code(400).send({ error: `assetId '${assetId}' does not exist` });
         }

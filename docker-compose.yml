@@ -34,6 +34,7 @@ services:
       THUMBNAIL_QUALITY: "${THUMBNAIL_QUALITY:-78}"
       OCR_ENABLED: "${OCR_ENABLED:-false}"
       OCR_MAX_PDF_PAGES: "${OCR_MAX_PDF_PAGES:-3}"
+      TRASH_RETENTION_DAYS: "${TRASH_RETENTION_DAYS:-30}"
     volumes:
       - app_data:/data/app
       - ${MEDIA_HOST_PATH}:/data/media

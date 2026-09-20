@@ -14,17 +14,21 @@ import fileRoutes from "./routes/files.js";
 import ingestRoutes from "./routes/ingest.js";
 import mediaRoutes from "./routes/media.js";
 import openapiRoutes from "./routes/openapi.js";
+import publicShareRoutes from "./routes/publicShare.js";
 import reportRoutes from "./routes/reports.js";
 import savedSearchRoutes from "./routes/savedSearches.js";
 import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
+import shareLinkRoutes from "./routes/shareLinks.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
+import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
 import userRoutes from "./routes/users.js";
 import { ensureAdminUser } from "./services/bootstrapAdmin.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 import { startScan } from "./services/scanner.js";
+import { purgeExpiredTrash } from "./services/trash.js";
 
 const app = Fastify({
   logger: {
@@ -69,20 +73,25 @@ await app.register(async (protectedApp) => {
 
   // Admin-only, regardless of HTTP method — these expose or manage things
   // (other people's logins, security-sensitive audit history, integration
-  // API keys, raw database backups) a read-only viewer shouldn't see at all,
-  // not just be unable to change.
+  // API keys, raw database backups, the trash, guest share links) a
+  // read-only viewer shouldn't see at all, not just be unable to change.
   await protectedApp.register(async (adminApp) => {
     adminApp.addHook("preHandler", requireAdmin);
     await adminApp.register(userRoutes);
     await adminApp.register(auditLogRoutes);
     await adminApp.register(apiKeyRoutes);
     await adminApp.register(backupRoutes);
+    await adminApp.register(trashRoutes);
+    await adminApp.register(shareLinkRoutes);
   });
 });
 
 await app.register(externalRoutes);
 await app.register(ingestRoutes);
 await app.register(openapiRoutes);
+// Unauthenticated by design — looked up by an unguessable share token
+// instead of a session/API key (see routes/publicShare.ts).
+await app.register(publicShareRoutes);
 
 app.get("/api/health", async () => ({ ok: true }));
 
@@ -105,6 +114,15 @@ async function triggerScan(label: string) {
     await waitForRun(filesRunId);
   } catch (err) {
     app.log.warn(`Files scan skipped: ${(err as Error).message}`);
+  }
+
+  try {
+    const { mediaPurged, assetsPurged } = await purgeExpiredTrash();
+    if (mediaPurged || assetsPurged) {
+      app.log.info(`Purged expired trash: ${mediaPurged} media item(s), ${assetsPurged} asset(s)`);
+    }
+  } catch (err) {
+    app.log.warn(`Trash purge skipped: ${(err as Error).message}`);
   }
 }
 

@@ -80,6 +80,10 @@ export const config = {
   ocrEnabled: bool(process.env.OCR_ENABLED, false),
   ocrMaxPdfPages: Number(process.env.OCR_MAX_PDF_PAGES ?? 3),
 
+  // How long a soft-deleted media item/asset stays recoverable in the Trash
+  // page before being permanently purged (file + row) on the next scan.
+  trashRetentionDays: Number(process.env.TRASH_RETENTION_DAYS ?? 30),
+
   // LAN-reachable base URL of this app (through the frontend's nginx proxy,
   // by default), used only in the generated OpenAPI spec's `servers` field
   // and in documentation links. Cosmetic — external callers pass their own

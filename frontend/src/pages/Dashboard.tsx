@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import ScanButton from "../components/ScanButton";
+import { formatBytes, formatDate } from "../lib/format";
 
 function StatCard({ label, value, to }: { label: string; value: number | string; to?: string }) {
   const inner = (
@@ -13,9 +14,37 @@ function StatCard({ label, value, to }: { label: string; value: number | string;
   return to ? <Link to={to}>{inner}</Link> : inner;
 }
 
+function DiskBar({ label, usage }: { label: string; usage: { freeBytes: number; totalBytes: number } }) {
+  const usedBytes = usage.totalBytes - usage.freeBytes;
+  const usedPct = usage.totalBytes > 0 ? (usedBytes / usage.totalBytes) * 100 : 0;
+  const low = usage.freeBytes / usage.totalBytes < 0.1;
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+        <span>{label}</span>
+        <span className={low ? "font-medium text-red-600" : ""}>
+          {formatBytes(usage.freeBytes)} free of {formatBytes(usage.totalBytes)}
+          {low && " — running low"}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+        <div
+          className={`h-full rounded-full ${low ? "bg-red-500" : "bg-brand-600"}`}
+          style={{ width: `${Math.min(100, usedPct)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { data: stats, isLoading } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const { data: recentScans } = useQuery({ queryKey: ["scan-runs"], queryFn: api.scan.recent });
+  const { data: storage } = useQuery({ queryKey: ["stats", "storage"], queryFn: api.stats.storage });
+  const { data: inspectionsDue } = useQuery({
+    queryKey: ["assets", "inspections-due"],
+    queryFn: api.assets.inspectionsDue,
+  });
 
   return (
     <div className="space-y-6">
@@ -61,6 +90,69 @@ export default function Dashboard() {
           )}
         </>
       )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {storage && (
+          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-3 text-sm font-semibold text-slate-500">Storage</h2>
+            <div className="mb-3 flex gap-6 text-sm">
+              <div>
+                <span className="text-lg font-semibold">{formatBytes(storage.totalMediaBytes)}</span>{" "}
+                <span className="text-slate-500">media</span>
+              </div>
+              <div>
+                <span className="text-lg font-semibold">{formatBytes(storage.totalFileBytes)}</span>{" "}
+                <span className="text-slate-500">files</span>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {storage.mediaVolume && <DiskBar label="Media volume" usage={storage.mediaVolume} />}
+              {storage.filesVolume && <DiskBar label="Files volume" usage={storage.filesVolume} />}
+            </div>
+            {storage.topAssets.length > 0 && (
+              <div className="mt-4">
+                <h3 className="mb-1 text-xs font-medium text-slate-500">Largest assets</h3>
+                <ul className="space-y-1 text-xs">
+                  {storage.topAssets.slice(0, 5).map((a) => (
+                    <li key={a.assetId} className="flex items-center justify-between gap-2">
+                      <Link to={`/assets/${a.assetId}`} className="truncate text-brand-600 hover:underline">
+                        {a.name}
+                      </Link>
+                      <span className="shrink-0 text-slate-500">{formatBytes(a.mediaBytes + a.fileBytes)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!!inspectionsDue?.length && (
+          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="mb-3 text-sm font-semibold text-slate-500">
+              Inspections due
+              {inspectionsDue.some((a) => a.overdue) && (
+                <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-400">
+                  {inspectionsDue.filter((a) => a.overdue).length} overdue
+                </span>
+              )}
+            </h2>
+            <ul className="space-y-1 text-sm">
+              {inspectionsDue.slice(0, 8).map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-2">
+                  <Link to={`/assets/${a.id}`} className="truncate text-brand-600 hover:underline">
+                    {a.name}
+                  </Link>
+                  <span className={`shrink-0 text-xs ${a.overdue ? "font-medium text-red-600" : "text-slate-500"}`}>
+                    {formatDate(a.dueAt)}
+                    {a.overdue && " (overdue)"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-slate-500">Recent scans</h2>

@@ -31,7 +31,7 @@ interface ListQuery {
 
 function buildMediaWhere(query: ListQuery): Record<string, unknown> {
   const { assetId, assetTypeId, kind, tag, from, to, q, unassigned, needsReview } = query;
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { deletedAt: null };
   if (assetId) where.assetId = assetId;
   if (unassigned === "true") where.assetId = null;
   if (needsReview === "true") where.needsReview = true;
@@ -114,6 +114,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { assetId?: string } }>("/api/media/geo", async (req) => {
     const items = await prisma.mediaItem.findMany({
       where: {
+        deletedAt: null,
         gpsLat: { not: null },
         gpsLon: { not: null },
         ...(req.query.assetId ? { assetId: req.query.assetId } : {}),
@@ -138,7 +139,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
   app.get("/api/media/duplicates", async () => {
     const groups = await prisma.mediaItem.groupBy({
       by: ["checksum"],
-      where: { checksum: { not: null } },
+      where: { checksum: { not: null }, deletedAt: null },
       _count: { checksum: true },
       having: { checksum: { _count: { gt: 1 } } },
     });
@@ -149,7 +150,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     }
 
     const items = await prisma.mediaItem.findMany({
-      where: { checksum: { in: checksums } },
+      where: { checksum: { in: checksums }, deletedAt: null },
       orderBy: [{ checksum: "asc" }, { importedAt: "asc" }],
       include: { asset: { select: { id: true, name: true } } },
     });
@@ -181,7 +182,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
       where: { id: req.params.id },
       include: MEDIA_DETAIL_INCLUDE,
     });
-    if (!item) return reply.code(404).send({ error: "not found" });
+    if (!item || item.deletedAt) return reply.code(404).send({ error: "not found" });
     return item;
   });
 
@@ -256,24 +257,20 @@ export default async function mediaRoutes(app: FastifyInstance) {
     return { count: ids.length };
   });
 
-  /** Deletes a batch of items (DB row + original file + thumbnail), same semantics as the single-item DELETE. */
+  /**
+   * Soft-deletes a batch of items (same semantics as the single-item
+   * DELETE) — moved to Trash, not actually removed until restored or purged.
+   */
   app.post<{ Body: { ids?: string[] } }>("/api/media/bulk-delete", async (req, reply) => {
     const { ids } = req.body ?? {};
     if (!ids?.length) return reply.code(400).send({ error: "ids required" });
 
-    const items = await prisma.mediaItem.findMany({ where: { id: { in: ids } } });
-    for (const item of items) {
-      await fs.unlink(path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
-      if (item.thumbnailPath) {
-        await fs.unlink(path.join(config.thumbnailDir, item.thumbnailPath)).catch(() => undefined);
-      }
-    }
-    await prisma.mediaItem.deleteMany({ where: { id: { in: items.map((i) => i.id) } } });
-    await logAction(req, "media.bulk-delete", "MediaItem", null, {
-      count: items.length,
-      fileNames: items.map((i) => i.fileName),
+    const { count } = await prisma.mediaItem.updateMany({
+      where: { id: { in: ids }, deletedAt: null },
+      data: { deletedAt: new Date() },
     });
-    return { count: items.length };
+    await logAction(req, "media.bulk-delete", "MediaItem", null, { count, ids });
+    return { count };
   });
 
   /** Manually (re-)runs local vision-model analysis for one item, regardless of prior state. */
@@ -397,20 +394,16 @@ export default async function mediaRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Deletes a media item's database record and its underlying original file
-   * (and thumbnail, if generated) from disk. Used from the Duplicates page
-   * to remove redundant copies — the file removal is best-effort so a
-   * missing/already-deleted file on the NAS doesn't block clearing the row.
+   * Soft-deletes a media item — moved to Trash (see routes/trash.ts), not
+   * actually removed from the database or the NAS until restored or
+   * purged after config.trashRetentionDays. Used from the Duplicates page
+   * to remove redundant copies, among other places.
    */
   app.delete<{ Params: { id: string } }>("/api/media/:id", async (req, reply) => {
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
-    if (!item) return reply.code(404).send({ error: "not found" });
+    if (!item || item.deletedAt) return reply.code(404).send({ error: "not found" });
 
-    await fs.unlink(path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
-    if (item.thumbnailPath) {
-      await fs.unlink(path.join(config.thumbnailDir, item.thumbnailPath)).catch(() => undefined);
-    }
-    await prisma.mediaItem.delete({ where: { id: item.id } });
+    await prisma.mediaItem.update({ where: { id: item.id }, data: { deletedAt: new Date() } });
     await logAction(req, "media.delete", "MediaItem", item.id, { fileName: item.fileName, relPath: item.relPath });
     return reply.code(204).send();
   });

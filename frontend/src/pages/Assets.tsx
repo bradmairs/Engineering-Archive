@@ -162,6 +162,11 @@ export default function Assets() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assets"] }),
   });
 
+  const importCsv = useMutation({
+    mutationFn: (file: File) => api.assets.importCsv(file),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assets"] }),
+  });
+
   const tree = assets ? buildTree(assets) : new Map<string | null, Asset[]>();
 
   const seedTypes = useMutation({
@@ -194,10 +199,41 @@ export default function Assets() {
       <div>
         <div className="mb-4 flex items-center justify-between">
           <h1 className="text-xl font-semibold">Assets</h1>
-          <a href={api.assets.exportCsvUrl()} className="text-sm text-brand-600 hover:underline">
-            Export CSV
-          </a>
+          <div className="flex items-center gap-3 text-sm">
+            {isAdmin && (
+              <label className="cursor-pointer text-brand-600 hover:underline">
+                Import CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) importCsv.mutate(file);
+                  }}
+                />
+              </label>
+            )}
+            <a href={api.assets.exportCsvUrl()} className="text-brand-600 hover:underline">
+              Export CSV
+            </a>
+          </div>
         </div>
+        {importCsv.data && (
+          <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+            <p className="font-medium">
+              Imported: {importCsv.data.created} created, {importCsv.data.updated} updated.
+            </p>
+            {importCsv.data.warnings.length > 0 && (
+              <ul className="mt-1 list-inside list-disc text-amber-700 dark:text-amber-400">
+                {importCsv.data.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
           <table className="w-full text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">

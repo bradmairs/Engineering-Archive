@@ -102,12 +102,13 @@ export default async function reportRoutes(app: FastifyInstance) {
         where: { id: req.params.id },
         include: { assetType: true },
       });
-      if (!asset) return reply.code(404).send({ error: "not found" });
+      if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
 
       const { from, to, notes, title } = req.body ?? {};
       const items = await prisma.mediaItem.findMany({
         where: {
           assetId: asset.id,
+          deletedAt: null,
           kind: "PHOTO",
           ...(from || to
             ? { capturedAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
