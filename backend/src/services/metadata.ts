@@ -133,10 +133,15 @@ export async function extractVideoMetadata(filePath: string): Promise<ExtractedM
   const location = tags.location || tags["com.apple.quicktime.location.ISO6709"];
   const gps = location ? parseIso6709(location) : null;
 
+  // Phone footage is usually stored landscape with a 90/270 display rotation;
+  // report the dimensions as they're displayed so a portrait clip reads
+  // portrait rather than landscape.
+  const rotation = readRotation(videoStream);
+  const swap = rotation === 90 || rotation === 270;
   return {
     capturedAt: dateStr ? new Date(dateStr) : undefined,
-    width: videoStream?.width,
-    height: videoStream?.height,
+    width: swap ? videoStream?.height : videoStream?.width,
+    height: swap ? videoStream?.width : videoStream?.height,
     durationSec: probe.format?.duration ? Number(probe.format.duration) : undefined,
     gpsLat: gps?.lat,
     gpsLon: gps?.lon,

@@ -103,7 +103,7 @@ export async function ingestMediaFile(opts: IngestMediaFileOptions) {
   const thumbnailPath =
     opts.kind === "PHOTO"
       ? await generatePhotoThumbnail(opts.absPath, opts.relPath)
-      : await generateVideoThumbnail(opts.absPath, opts.relPath, meta.durationSec, meta.rotationDegrees);
+      : await generateVideoThumbnail(opts.absPath, opts.relPath, meta.durationSec);
 
   let locationName: string | null = null;
   let address: string | null = null;

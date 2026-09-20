@@ -28,36 +28,23 @@ export async function generatePhotoThumbnail(
   }
 }
 
-/** Builds the ffmpeg -vf filter that corrects for a video's rotation metadata before scaling. */
-function rotationFilter(rotationDegrees: number | undefined): string {
-  switch (rotationDegrees) {
-    case 90:
-      return "transpose=1,";
-    case 180:
-      return "hflip,vflip,";
-    case 270:
-      return "transpose=2,";
-    default:
-      return "";
-  }
-}
-
 /**
  * @param durationSec The video's duration if already known (e.g. from
  * ffprobe metadata extraction), so the seek point can stay within it —
  * seeking to a fixed 1s into a clip shorter than that produces zero frames.
  * ffmpeg reports exit code 0 even then, so success is only trusted once the
  * output file is confirmed to actually exist with real content.
- * @param rotationDegrees Clockwise display rotation from the video's own
- * metadata (see metadata.ts's readRotation) — without correcting for this,
- * portrait phone/drone footage stored "sideways" (the common case) would
- * thumbnail sideways too.
+ *
+ * Rotation is deliberately NOT handled here: ffmpeg auto-rotates by the
+ * stream's display-matrix metadata by default, so portrait phone footage
+ * stored "sideways" already comes out upright. An explicit transpose on top
+ * of that rotated it a second time (verified: 360x640 upright became a
+ * sideways 800x450 thumbnail).
  */
 export function generateVideoThumbnail(
   sourcePath: string,
   relPath: string,
   durationSec?: number,
-  rotationDegrees?: number,
 ): Promise<string | null> {
   const outRel = relPath.replace(/\.[^.]+$/, ".jpg");
   const outAbs = path.join(config.thumbnailDir, outRel);
@@ -81,7 +68,7 @@ export function generateVideoThumbnail(
       "-frames:v",
       "1",
       "-vf",
-      `${rotationFilter(rotationDegrees)}scale=${config.thumbnailWidth}:-1`,
+      `scale=${config.thumbnailWidth}:-1`,
       outAbs,
     ]);
 
