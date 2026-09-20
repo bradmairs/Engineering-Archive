@@ -13,6 +13,13 @@ export default defineConfig({
       // about installability + a fast app-shell load, not offline data.
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg}"],
+        // Without this, workbox's SPA navigation fallback answers *every*
+        // top-level navigation — including a plain <a href="/api/…"> click —
+        // with the cached index.html. That silently broke every file
+        // download made from a normal link (CSV exports, zip export, report
+        // PDFs, DB backup, document download) once the service worker was
+        // active, i.e. on any HTTPS deployment. API URLs are never app routes.
+        navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
         name: "Engineering Archive",
