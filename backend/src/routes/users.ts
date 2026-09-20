@@ -9,9 +9,6 @@ function isValidRole(role: unknown): role is Role {
   return role === "admin" || role === "viewer";
 }
 
-async function countAdmins(excludingId?: string): Promise<number> {
-  return prisma.user.count({ where: { role: "admin", id: excludingId ? { not: excludingId } : undefined } });
-}
 
 export default async function userRoutes(app: FastifyInstance) {
   app.get("/api/users", async () =>
@@ -76,12 +73,24 @@ export default async function userRoutes(app: FastifyInstance) {
         return;
       }
 
-      if (target.role === "admin" && role === "viewer" && (await countAdmins(target.id)) === 0) {
+      // The "is there another admin?" check and the write must be ONE
+      // statement. As separate count-then-update steps, two admins demoting
+      // each other at the same moment both saw "the other one is still an
+      // admin", both succeeded, and the instance was left with zero admins
+      // (reproduced 57/60 times). A single UPDATE is atomic under SQLite's
+      // write lock, so the second one sees the first one's effect.
+      const changed = await prisma.$executeRaw`
+        UPDATE "User" SET "role" = ${role}
+        WHERE "id" = ${target.id}
+          AND (${role} = 'admin'
+               OR "role" != 'admin'
+               OR (SELECT COUNT(*) FROM "User" WHERE "role" = 'admin' AND "id" != ${target.id}) > 0)`;
+      if (changed === 0) {
         reply.code(400).send({ error: "Can't demote the only remaining admin" });
         return;
       }
 
-      const updated = await prisma.user.update({ where: { id: target.id }, data: { role } });
+      const updated = await prisma.user.findUniqueOrThrow({ where: { id: target.id } });
       await logAction(req, "user.update-role", "User", target.id, { username: target.username, role });
       return { id: updated.id, username: updated.username, role: updated.role, createdAt: updated.createdAt };
     },
@@ -93,24 +102,28 @@ export default async function userRoutes(app: FastifyInstance) {
       return;
     }
 
-    const totalUsers = await prisma.user.count();
-    if (totalUsers <= 1) {
-      reply.code(400).send({ error: "Can't delete the only remaining login" });
-      return;
-    }
-
     const target = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!target) {
       reply.code(404).send({ error: "not found" });
       return;
     }
 
-    if (target.role === "admin" && (await countAdmins(target.id)) === 0) {
-      reply.code(400).send({ error: "Can't delete the only remaining admin" });
+    // Same reasoning as the role change: the guards and the delete are one
+    // atomic statement, so concurrent deletes/demotions can't jointly leave
+    // zero admins (or zero logins). Sessions cascade via the FK.
+    const deleted = await prisma.$executeRaw`
+      DELETE FROM "User"
+      WHERE "id" = ${target.id}
+        AND (SELECT COUNT(*) FROM "User") > 1
+        AND ("role" != 'admin'
+             OR (SELECT COUNT(*) FROM "User" WHERE "role" = 'admin' AND "id" != ${target.id}) > 0)`;
+    if (deleted === 0) {
+      const totalUsers = await prisma.user.count();
+      reply
+        .code(400)
+        .send({ error: totalUsers <= 1 ? "Can't delete the only remaining login" : "Can't delete the only remaining admin" });
       return;
     }
-
-    await prisma.user.delete({ where: { id: target.id } }); // cascades that user's sessions
     await logAction(req, "user.delete", "User", target.id, { username: target.username });
     reply.code(204).send();
   });
