@@ -8,6 +8,7 @@ import { logAction } from "../services/audit.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
 
 const MEDIA_DETAIL_INCLUDE = {
   asset: { include: { assetType: true } },
@@ -368,7 +369,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     // enough to unblock playback everywhere except genuinely HEVC-encoded
     // clips, which only Safari decodes either way.
     reply.header("Content-Type", ext === ".mov" ? "video/mp4" : mimeForExt(ext));
-    reply.header("Content-Disposition", `inline; filename="${item.fileName}"`);
+    reply.header("Content-Disposition", contentDisposition("inline", item.fileName));
     reply.header("Accept-Ranges", "bytes");
 
     // Video/audio playback needs byte-range support to seek — without it

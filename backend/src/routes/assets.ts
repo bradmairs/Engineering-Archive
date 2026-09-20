@@ -7,6 +7,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
 
 async function exists(absPath: string): Promise<boolean> {
   return fs
@@ -246,7 +247,7 @@ export default async function assetRoutes(app: FastifyInstance) {
 
     const zipName = `${sanitizeAssetName(asset.name)}.zip`;
     reply.header("Content-Type", "application/zip");
-    reply.header("Content-Disposition", `attachment; filename="${zipName}"`);
+    reply.header("Content-Disposition", contentDisposition("attachment", zipName));
 
     const archive = archiver("zip", { zlib: { level: 9 } });
     archive.on("warning", (err) => req.log.warn(err));

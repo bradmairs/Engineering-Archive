@@ -7,6 +7,7 @@ import PDFDocument from "pdfkit";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
 
 function sanitizeAssetName(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "asset";
@@ -157,7 +158,7 @@ export default async function reportRoutes(app: FastifyInstance) {
     if (!exists) return reply.code(404).send({ error: "Report file is missing on disk" });
 
     reply.header("Content-Type", "application/pdf");
-    reply.header("Content-Disposition", `attachment; filename="${sanitizeAssetName(report.title)}.pdf"`);
+    reply.header("Content-Disposition", contentDisposition("attachment", `${sanitizeAssetName(report.title)}.pdf`));
     return reply.send(createReadStream(absPath));
   });
 

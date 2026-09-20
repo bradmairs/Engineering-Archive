@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { mimeForExt } from "../utils/mime.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
 
 /**
  * Unauthenticated routes that serve the content behind a guest share link
@@ -82,7 +83,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
     if (!report) return reply.code(404).send({ error: "This link is invalid or has expired." });
 
     reply.header("Content-Type", "application/pdf");
-    reply.header("Content-Disposition", `inline; filename="${report.title}.pdf"`);
+    reply.header("Content-Disposition", contentDisposition("inline", `${report.title}.pdf`));
     return reply.send(createReadStream(path.join(config.reportsDir, report.fileName)));
   });
 
@@ -114,7 +115,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
       const abs = path.join(config.mediaRoot, item.relPath);
       const ext = path.extname(item.relPath).toLowerCase();
       reply.header("Content-Type", ext === ".mov" ? "video/mp4" : mimeForExt(ext));
-      reply.header("Content-Disposition", `inline; filename="${item.fileName}"`);
+      reply.header("Content-Disposition", contentDisposition("inline", item.fileName));
       reply.header("Accept-Ranges", "bytes");
 
       const range = req.headers.range;
@@ -146,7 +147,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
       if (!doc || doc.assetId !== link.assetId) return reply.code(404).send();
 
       reply.header("Content-Type", mimeForExt(path.extname(doc.relPath)));
-      reply.header("Content-Disposition", `attachment; filename="${doc.fileName}"`);
+      reply.header("Content-Disposition", contentDisposition("attachment", doc.fileName));
       return reply.send(createReadStream(path.join(config.filesRoot, doc.relPath)));
     },
   );

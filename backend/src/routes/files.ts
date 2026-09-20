@@ -7,6 +7,7 @@ import { logAction } from "../services/audit.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
 
 interface ListQuery {
   assetId?: string;
@@ -167,7 +168,7 @@ export default async function fileRoutes(app: FastifyInstance) {
     if (!item) return reply.code(404).send();
     const abs = path.join(config.filesRoot, item.relPath);
     reply.header("Content-Type", mimeForExt(path.extname(item.relPath)));
-    reply.header("Content-Disposition", `attachment; filename="${item.fileName}"`);
+    reply.header("Content-Disposition", contentDisposition("attachment", item.fileName));
     return reply.send(createReadStream(abs));
   });
 }
