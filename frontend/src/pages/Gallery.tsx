@@ -72,8 +72,8 @@ export default function Gallery() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
-    <div className="flex gap-6">
-      <aside className="w-56 shrink-0 space-y-4">
+    <div className="flex flex-col gap-6 md:flex-row">
+      <aside className="w-full space-y-4 md:w-56 md:shrink-0">
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-500">Search filename</label>
           <input

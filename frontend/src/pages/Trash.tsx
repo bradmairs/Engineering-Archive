@@ -34,8 +34,8 @@ export default function Trash() {
           <section>
             <h2 className="mb-3 text-sm font-semibold text-slate-500">Media ({data?.media.length ?? 0})</h2>
             {data?.media.length ? (
-              <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                     <tr>
                       <th className="px-3 py-2">File</th>
@@ -84,8 +84,8 @@ export default function Trash() {
           <section>
             <h2 className="mb-3 text-sm font-semibold text-slate-500">Assets ({data?.assets.length ?? 0})</h2>
             {data?.assets.length ? (
-              <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[420px] text-sm">
                   <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                     <tr>
                       <th className="px-3 py-2">Name</th>

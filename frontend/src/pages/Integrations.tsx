@@ -37,9 +37,9 @@ export default function Integrations() {
       <h1 className="text-xl font-semibold">Integrations</h1>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-4">
-          <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-sm">
+        <div className="min-w-0 space-y-4">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>
                   <th className="px-3 py-2">Label</th>

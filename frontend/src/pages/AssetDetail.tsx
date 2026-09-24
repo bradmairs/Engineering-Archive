@@ -125,7 +125,7 @@ export default function AssetDetail() {
         ← Back
       </button>
 
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold">{asset.name}</h1>
           {asset.assetType && <p className="text-sm text-slate-500">{asset.assetType.label}</p>}
@@ -267,8 +267,8 @@ export default function AssetDetail() {
       <section>
         <h2 className="mb-3 text-sm font-semibold text-slate-500">Files ({files?.total ?? 0})</h2>
         {files?.items.length ? (
-          <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full min-w-[480px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>
                   <th className="px-3 py-2">Name</th>
