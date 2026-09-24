@@ -20,7 +20,7 @@ export default function Share() {
 
   return (
     <div className="mx-auto min-h-screen max-w-4xl px-4 py-8">
-      <p className="mb-6 text-xs font-semibold uppercase tracking-wide text-brand-600">Engineering Archive — shared link</p>
+      <p className="mb-6 text-xs font-semibold uppercase tracking-wide text-brand-600">Siris Engineering Archive — shared link</p>
 
       {isLoading ? (
         <p className="text-slate-500">Loading…</p>

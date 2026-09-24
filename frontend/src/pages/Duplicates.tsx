@@ -34,7 +34,7 @@ export default function Duplicates() {
         <p className="text-slate-500">No exact duplicates found.</p>
       ) : (
         <>
-          <div className="flex gap-6 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <div>
               <span className="text-lg font-semibold">{data.groups.length}</span>{" "}
               <span className="text-slate-500">duplicate groups</span>

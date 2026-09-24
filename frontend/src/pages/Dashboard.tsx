@@ -156,8 +156,8 @@ export default function Dashboard() {
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-slate-500">Recent scans</h2>
-        <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
               <tr>
                 <th className="px-3 py-2">Target</th>

@@ -135,7 +135,7 @@ export default function Files() {
             if (e.key === "Enter") updateParam("q", (e.target as HTMLInputElement).value || undefined);
           }}
           placeholder="Search filename…"
-          className="rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"
+          className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm sm:w-auto dark:border-slate-700 dark:bg-slate-900"
         />
         <select
           value={category ?? ""}
@@ -199,8 +199,8 @@ export default function Files() {
         <p className="text-slate-500">No files found.</p>
       ) : (
         <>
-          <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>
                   <th className="px-3 py-2">Name</th>

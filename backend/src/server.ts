@@ -98,7 +98,7 @@ app.get("/api/health", async () => ({ ok: true }));
 await ensureAdminUser(app.log);
 
 app.listen({ port: config.port, host: "0.0.0.0" }).then(() => {
-  app.log.info(`Engineering Archive API listening on :${config.port}`);
+  app.log.info(`Siris Engineering Archive API listening on :${config.port}`);
 });
 
 async function triggerScan(label: string) {

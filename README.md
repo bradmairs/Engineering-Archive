@@ -1,4 +1,4 @@
-# Engineering Archive
+# Siris Engineering Archive
 
 A self-hosted archive for water engineering site photos, videos and general
 work files. It indexes files living on NAS-backed volumes, pulls metadata
@@ -559,6 +559,18 @@ on the Map page, in that asset's type color, with a popup naming it. This
 is a text field, not an interactive drawing tool — the easiest way to get
 the coordinates is drawing the shape in a tool like
 [geojson.io](http://geojson.io) and pasting its output in.
+
+## Mobile-friendly layout
+
+The whole app is responsive — the same pages adapt to a phone screen (a
+collapsible hamburger menu instead of the full nav bar, filter sidebars
+stack above their content instead of squeezing beside it, and wide tables
+scroll horizontally within their own box instead of overflowing the page)
+without any separate mobile build or server-side device detection. It's
+driven entirely by CSS breakpoints reacting to the browser's viewport
+width, so it correctly adapts to any phone, tablet, or resized desktop
+window, and the desktop experience above that breakpoint (~768px) is
+completely unchanged from before.
 
 ## Installable app (PWA)
 

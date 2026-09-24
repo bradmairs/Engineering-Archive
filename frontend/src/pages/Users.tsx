@@ -51,10 +51,10 @@ export default function Users() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div>
+      <div className="min-w-0">
         <h1 className="mb-4 text-xl font-semibold">Users</h1>
-        <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full min-w-[520px] text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
               <tr>
                 <th className="px-3 py-2">Username</th>

@@ -50,8 +50,8 @@ export default function Search() {
               <h2 className="mb-3 text-sm font-semibold text-slate-500">
                 Assets ({data!.assets.length})
               </h2>
-              <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[480px] text-sm">
                   <tbody>
                     {data!.assets.map((a) => (
                       <tr key={a.id} className="border-t border-slate-100 first:border-t-0 dark:border-slate-800">
@@ -116,8 +116,8 @@ export default function Search() {
               <h2 className="mb-3 text-sm font-semibold text-slate-500">
                 Files ({data!.files.length})
               </h2>
-              <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                     <tr>
                       <th className="px-3 py-2">Name</th>
