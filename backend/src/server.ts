@@ -27,6 +27,7 @@ import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
 import userRoutes from "./routes/users.js";
 import { ensureAdminUser } from "./services/bootstrapAdmin.js";
+import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 import { startScan } from "./services/scanner.js";
 import { purgeExpiredTrash } from "./services/trash.js";
@@ -98,6 +99,9 @@ await app.register(publicShareRoutes);
 app.get("/api/health", async () => ({ ok: true }));
 
 await ensureAdminUser(app.log);
+await cleanStoredSuggestedNames()
+  .then((n) => n && app.log.info(`Removed "unsorted" from ${n} stored suggested filenames`))
+  .catch((err) => app.log.warn({ err }, "suggested-name cleanup failed"));
 
 app.listen({ port: config.port, host: "0.0.0.0" }).then(() => {
   app.log.info(`Siris Engineering Archive API listening on :${config.port}`);

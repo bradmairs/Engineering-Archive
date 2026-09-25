@@ -18,10 +18,41 @@ export default function Trash() {
   const purgeMedia = useMutation({ mutationFn: api.trash.purgeMedia, onSuccess: invalidate });
   const restoreAsset = useMutation({ mutationFn: api.trash.restoreAsset, onSuccess: invalidate });
   const purgeAsset = useMutation({ mutationFn: api.trash.purgeAsset, onSuccess: invalidate });
+  const emptyTrash = useMutation({
+    mutationFn: api.trash.empty,
+    onSuccess: (result) => {
+      invalidate();
+      if (result.failed) window.alert(`${result.failed} item(s) couldn't be removed — try again or check the server logs.`);
+    },
+    onError: (err: Error) => window.alert(err.message),
+  });
+
+  const mediaCount = data?.media.length ?? 0;
+  const assetCount = data?.assets.length ?? 0;
+  const totalCount = mediaCount + assetCount;
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-semibold">Trash</h1>
+      <div className="mb-1 flex items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold">Trash</h1>
+        {totalCount > 0 && (
+          <button
+            onClick={() => {
+              const parts = [
+                mediaCount ? `${mediaCount} media item${mediaCount === 1 ? "" : "s"}` : "",
+                assetCount ? `${assetCount} asset${assetCount === 1 ? "" : "s"}` : "",
+              ].filter(Boolean);
+              if (window.confirm(`Permanently delete everything in the trash (${parts.join(" and ")})? This can't be undone.`)) {
+                emptyTrash.mutate();
+              }
+            }}
+            disabled={emptyTrash.isPending}
+            className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
+          >
+            {emptyTrash.isPending ? "Deleting…" : `Delete all (${totalCount})`}
+          </button>
+        )}
+      </div>
       <p className="mb-4 text-sm text-slate-500">
         Deleted media and assets stay here for {data?.retentionDays ?? 30} days before being permanently removed,
         in case something was deleted by mistake.

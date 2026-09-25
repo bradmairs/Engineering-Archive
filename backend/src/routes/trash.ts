@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { purgeAsset, purgeMediaItem } from "../services/trash.js";
+import { emptyTrash, purgeAsset, purgeMediaItem } from "../services/trash.js";
 
 /**
  * Admin-only trash management. Soft-deleted media items and assets stay
@@ -24,6 +24,12 @@ export default async function trashRoutes(app: FastifyInstance) {
       }),
     ]);
     return { media, assets, retentionDays: config.trashRetentionDays };
+  });
+
+  app.delete("/api/trash", async (req) => {
+    const result = await emptyTrash();
+    await logAction(req, "trash.empty", "Trash", "all", result);
+    return result;
   });
 
   app.post<{ Params: { id: string } }>("/api/trash/media/:id/restore", async (req, reply) => {

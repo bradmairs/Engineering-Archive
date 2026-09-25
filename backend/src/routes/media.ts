@@ -1,3 +1,4 @@
+import { stripUnsortedSegment } from "../services/suggestedNames.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -334,7 +335,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     if (!item) return reply.code(404).send({ error: "not found" });
     if (!item.aiSuggestedName) return reply.code(400).send({ error: "no suggested name available" });
 
-    const updated = await renameMediaFile(item, item.aiSuggestedName);
+    const updated = await renameMediaFile(item, stripUnsortedSegment(item.aiSuggestedName));
     await logAction(req, "media.rename", "MediaItem", item.id, { from: item.fileName, to: updated.fileName });
     return updated;
   });

@@ -115,8 +115,8 @@ export async function analyzeMediaItem(
   const when = capturedAt ?? new Date();
   const datePart = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
   const timePart = `${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}`;
-  // No "unsorted" placeholder when there's no asset match yet — the item still
-  // needs review/sorting regardless, so the segment is just omitted.
+  // No "unsorted" placeholder when there's no asset match yet — the segment is
+  // simply omitted (see services/suggestedNames.ts for cleaning old ones).
   const suggestedName = [datePart, timePart, assetSlug, descriptionSlug]
     .filter(Boolean)
     .join("_") + fileExt.toLowerCase();

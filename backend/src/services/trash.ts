@@ -48,3 +48,39 @@ export async function purgeExpiredTrash(): Promise<{ mediaPurged: number; assets
 
   return { mediaPurged: expiredMedia.length, assetsPurged: expiredAssets.length };
 }
+
+/**
+ * Permanently removes everything currently in the trash, regardless of age.
+ * Per-item failures are counted rather than aborting, so one bad row doesn't
+ * leave the rest behind.
+ */
+export async function emptyTrash(): Promise<{ mediaPurged: number; assetsPurged: number; failed: number }> {
+  let mediaPurged = 0;
+  let assetsPurged = 0;
+  let failed = 0;
+
+  const media = await prisma.mediaItem.findMany({
+    where: { deletedAt: { not: null } },
+    select: { id: true, relPath: true, thumbnailPath: true },
+  });
+  for (const item of media) {
+    try {
+      await purgeMediaItem(item);
+      mediaPurged++;
+    } catch {
+      failed++;
+    }
+  }
+
+  const assets = await prisma.asset.findMany({ where: { deletedAt: { not: null } }, select: { id: true } });
+  for (const asset of assets) {
+    try {
+      await purgeAsset(asset.id);
+      assetsPurged++;
+    } catch {
+      failed++;
+    }
+  }
+
+  return { mediaPurged, assetsPurged, failed };
+}

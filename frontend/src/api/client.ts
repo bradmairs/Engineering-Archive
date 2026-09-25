@@ -139,6 +139,7 @@ export const api = {
 
   trash: {
     list: () => request<TrashResponse>("/trash"),
+    empty: () => request<{ mediaPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
     restoreMedia: (id: string) => request<void>(`/trash/media/${id}/restore`, { method: "POST" }),
     purgeMedia: (id: string) => request<void>(`/trash/media/${id}`, { method: "DELETE" }),
     restoreAsset: (id: string) => request<void>(`/trash/assets/${id}/restore`, { method: "POST" }),
