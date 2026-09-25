@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
+import BulkDocumentUpload from "../components/BulkDocumentUpload";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDateTime } from "../lib/format";
 
@@ -24,7 +25,6 @@ export default function StandardsDetail() {
   const { isAdmin } = useAuth();
 
   const [form, setForm] = useState(EMPTY_FORM);
-  const [docDescription, setDocDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const { data: profile } = useQuery({
@@ -83,15 +83,6 @@ export default function StandardsDetail() {
       queryClient.invalidateQueries({ queryKey: ["standards"] });
       queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
       navigate("/standards");
-    },
-  });
-
-  const uploadDoc = useMutation({
-    mutationFn: (file: File) => api.standards.uploadDocument(id!, file, docDescription.trim() || undefined),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["standards"] });
-      queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
-      setDocDescription("");
     },
   });
 
@@ -289,31 +280,7 @@ export default function StandardsDetail() {
             <p className="mb-4 text-sm text-slate-500">No reference documents uploaded yet.</p>
           )}
 
-          {isAdmin && (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex-1">
-                <label className="mb-1 block text-xs font-medium text-slate-500">Description (optional)</label>
-                <input
-                  value={docDescription}
-                  onChange={(e) => setDocDescription(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </div>
-              <label className="cursor-pointer rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
-                {uploadDoc.isPending ? "Uploading…" : "Upload document"}
-                <input
-                  type="file"
-                  className="hidden"
-                  disabled={uploadDoc.isPending}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) uploadDoc.mutate(file);
-                  }}
-                />
-              </label>
-            </div>
-          )}
+          {isAdmin && <BulkDocumentUpload profileId={id!} existing={profile?.documents ?? []} />}
         </section>
       )}
     </div>

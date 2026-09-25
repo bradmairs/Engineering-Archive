@@ -286,6 +286,33 @@ export const api = {
       return res.json() as Promise<StandardsDocument>;
     },
     documents: () => request<{ items: StandardsLibraryDocument[] }>("/standard-documents"),
+    /** Like uploadDocument, but reports byte progress (fetch can't) for large PDFs. */
+    uploadDocumentWithProgress: (
+      id: string,
+      file: File,
+      description: string | undefined,
+      onProgress: (fraction: number) => void,
+    ) =>
+      new Promise<StandardsDocument>((resolve, reject) => {
+        const form = new FormData();
+        if (description) form.append("description", description);
+        form.append("file", file);
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${BASE}/standards/${id}/documents`);
+        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+        xhr.onerror = () => reject(new Error("Network error"));
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText));
+          let message = `${xhr.status} ${xhr.statusText}`;
+          try {
+            message = JSON.parse(xhr.responseText).error ?? message;
+          } catch {
+            // non-JSON error body (e.g. a proxy page) — keep the status text
+          }
+          reject(new Error(message));
+        };
+        xhr.send(form);
+      }),
     documentDownloadUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}`,
     documentViewUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}?inline=1`,
     removeDocument: (id: string, docId: string) =>

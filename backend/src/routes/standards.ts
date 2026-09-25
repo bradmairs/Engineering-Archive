@@ -207,27 +207,48 @@ export default async function standardsRoutes(app: FastifyInstance) {
     const profile = await prisma.standardsProfile.findUnique({ where: { id: req.params.id } });
     if (!profile) return reply.code(404).send({ error: "not found" });
 
+    // The file has to be streamed to disk *inside* the parts loop: moving on to
+    // the next part without draining the file stream stalls the request once
+    // the file is bigger than the stream's buffer (~64 KB), so a real PDF would
+    // hang forever. `description` may arrive before or after the file.
     const fields: Record<string, string> = {};
-    let filePart: MultipartFile | null = null;
+    let saved: { filename: string; mimetype: string; ext: string; storagePath: string; absPath: string } | null = null;
+    let tooLarge: string | null = null;
     for await (const part of req.parts()) {
-      if (part.type === "file") {
-        if (filePart) {
-          await part.toBuffer().catch(() => undefined);
-          continue;
-        }
-        filePart = part;
-      } else {
+      if (part.type !== "file") {
         fields[part.fieldname] = String(part.value);
+        continue;
       }
+      if (saved || tooLarge) {
+        part.file.resume();
+        continue;
+      }
+      const ext = path.extname(part.filename || "").toLowerCase();
+      const storagePath = `${profile.id}/${Date.now()}-${sanitizeSegment(part.filename || `document${ext}`)}`;
+      const absPath = path.join(config.standardsDocsDir, storagePath);
+      await fs.mkdir(path.dirname(absPath), { recursive: true });
+      try {
+        await pipeline(part.file, createWriteStream(absPath));
+      } catch (err) {
+        // Don't leave a partial file behind (matters more now that many files
+        // are uploaded in one go and some may exceed the size limit).
+        await fs.unlink(absPath).catch(() => undefined);
+        if ((err as { code?: string }).code !== "FST_REQ_FILE_TOO_LARGE") throw err;
+        tooLarge = part.filename;
+        continue;
+      }
+      if (part.file.truncated) {
+        await fs.unlink(absPath).catch(() => undefined);
+        tooLarge = part.filename;
+        continue;
+      }
+      saved = { filename: part.filename, mimetype: part.mimetype, ext, storagePath, absPath };
     }
-    if (!filePart) return reply.code(400).send({ error: "No file uploaded (expected a 'file' part)" });
+    if (tooLarge) return reply.code(413).send({ error: `"${tooLarge}" is larger than the 100 MB upload limit` });
+    if (!saved) return reply.code(400).send({ error: "No file uploaded (expected a 'file' part)" });
+    const { storagePath, absPath, ext } = saved;
+    const filePart = { filename: saved.filename, mimetype: saved.mimetype };
 
-    const ext = path.extname(filePart.filename || "").toLowerCase();
-    const storagePath = `${profile.id}/${Date.now()}-${sanitizeSegment(filePart.filename || `document${ext}`)}`;
-    const absPath = path.join(config.standardsDocsDir, storagePath);
-
-    await fs.mkdir(path.dirname(absPath), { recursive: true });
-    await pipeline(filePart.file, createWriteStream(absPath));
     const stat = await fs.stat(absPath);
 
     const doc = await prisma.standardsDocument.create({
