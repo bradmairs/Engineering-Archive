@@ -123,3 +123,34 @@ export async function analyzeMediaItem(
 
   return { description, suggestedName, suggestedAssetId };
 }
+
+/**
+ * General-purpose call to the local Ollama model (text, optionally with
+ * images). Returns null on any failure so callers can degrade gracefully.
+ */
+export async function askOllama(prompt: string, images: string[] = [], timeoutMs = 60_000): Promise<string | null> {
+  if (!config.aiVisionEnabled || !config.ollamaVisionModel) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${config.ollamaBaseUrl}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: config.ollamaVisionModel,
+        think: false,
+        stream: false,
+        ...(images.length ? { images } : {}),
+        prompt,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { response?: string };
+    return data.response?.trim() || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

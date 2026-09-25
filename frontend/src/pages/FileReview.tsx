@@ -8,6 +8,15 @@ import { formatBytes, formatDateTime } from "../lib/format";
 const PREVIEW_IMAGE = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const PREVIEW_FRAME = new Set([".pdf", ".txt"]);
 
+function apiMessage(err: Error): string {
+  const body = err.message.replace(/^\d+ [^:]*: /, "");
+  try {
+    return (JSON.parse(body) as { error?: string }).error ?? body;
+  } catch {
+    return body;
+  }
+}
+
 function splitName(fileName: string): { base: string; ext: string } {
   const dot = fileName.lastIndexOf(".");
   return dot > 0 ? { base: fileName.slice(0, dot), ext: fileName.slice(dot) } : { base: fileName, ext: "" };
@@ -99,7 +108,7 @@ export default function FileReview() {
       });
       invalidate();
     },
-    onError: (err: Error) => setError(err.message.replace(/^\d+ [^:]*: /, "").replace(/^\{"error":"(.*)"\}$/, "$1")),
+    onError: (err: Error) => setError(apiMessage(err)),
   });
 
   const createAsset = useMutation({
@@ -113,6 +122,81 @@ export default function FileReview() {
     },
     onError: (err: Error) => window.alert(err.message),
   });
+
+  const removeFromQueue = (ids: Set<string>) =>
+    setQueue((q) => {
+      const next = q!.filter((f) => !ids.has(f.id));
+      setIndex((i) => Math.min(i, Math.max(0, next.length - 1)));
+      return next;
+    });
+
+  const suggest = useMutation({
+    mutationFn: () => api.files.suggestName(current!.id),
+    onSuccess: (r) => {
+      setBaseName(r.suggestedName);
+      setError(null);
+    },
+    onError: (err: Error) => setError(apiMessage(err)),
+  });
+
+  const deleteFile = useMutation({
+    mutationFn: () => api.files.remove(current!.id),
+    onSuccess: () => {
+      removeFromQueue(new Set([current!.id]));
+      invalidate();
+    },
+    onError: (err: Error) => setError(apiMessage(err)),
+  });
+
+  function deleteCurrent() {
+    if (current && window.confirm(`Permanently delete "${current.fileName}" from the archive and the files volume? This cannot be undone.`)) {
+      deleteFile.mutate();
+    }
+  }
+
+  // Bulk: tick files in the list, then apply one folder/type/asset to all of them.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkFolder, setBulkFolder] = useState("");
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkAssetId, setBulkAssetId] = useState("");
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+
+  const bulk = useMutation({
+    mutationFn: () =>
+      api.files.bulkOrganize({
+        ids: [...selected],
+        ...(bulkFolder.trim() ? { folder: bulkFolder.trim() } : {}),
+        ...(bulkCategory.trim() ? { category: bulkCategory.trim() } : {}),
+        ...(bulkAssetId ? { assetId: bulkAssetId } : {}),
+      }),
+    onSuccess: ({ results }) => {
+      const ok = new Set(results.filter((r) => r.ok).map((r) => r.id));
+      const failed = results.filter((r) => !r.ok);
+      removeFromQueue(ok);
+      setSelected(new Set(failed.map((f) => f.id)));
+      const names = new Map(queue!.map((f) => [f.id, f.fileName]));
+      setBulkMessage(
+        `${ok.size} file${ok.size === 1 ? "" : "s"} updated` +
+          (failed.length ? `; ${failed.length} failed: ${failed.map((f) => `${names.get(f.id) ?? f.id} (${f.error})`).join(", ")}` : ""),
+      );
+      if (!failed.length) {
+        setBulkFolder("");
+        setBulkCategory("");
+        setBulkAssetId("");
+      }
+      invalidate();
+    },
+    onError: (err: Error) => setBulkMessage(apiMessage(err)),
+  });
+
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const canBulk = selected.size > 0 && (bulkFolder.trim() || bulkCategory.trim() || bulkAssetId);
 
   function skip() {
     if (queue && queue.length > 1) setIndex((i) => (i + 1) % queue.length);
@@ -206,17 +290,33 @@ export default function FileReview() {
             </div>
 
             <div>
-              <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Up next ({queue.length})
-              </h2>
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Up next ({queue.length})</h2>
+                <button
+                  type="button"
+                  onClick={() => setSelected(selected.size === queue.length ? new Set() : new Set(queue.map((f) => f.id)))}
+                  className="text-xs text-brand-600 hover:underline"
+                >
+                  {selected.size === queue.length ? "Clear selection" : "Select all"}
+                </button>
+              </div>
               <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
                 {queue.map((f, i) => (
-                  <li key={f.id}>
+                  <li
+                    key={f.id}
+                    className={`flex items-center gap-2 px-3 hover:bg-slate-50 dark:hover:bg-slate-900 ${
+                      i === index ? "bg-brand-50 dark:bg-brand-900/20" : ""
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected.has(f.id)}
+                      onChange={() => toggleSelected(f.id)}
+                      aria-label={`Select ${f.fileName}`}
+                    />
                     <button
                       onClick={() => setIndex(i)}
-                      className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-900 ${
-                        i === index ? "bg-brand-50 dark:bg-brand-900/20" : ""
-                      }`}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 py-1.5 text-left"
                     >
                       <span className="min-w-0 truncate">{f.relPath}</span>
                       <span className="shrink-0 text-xs text-slate-400">{f.category}</span>
@@ -225,6 +325,61 @@ export default function FileReview() {
                 ))}
               </ul>
             </div>
+
+            {(selected.size > 0 || bulkMessage) && (
+              <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                {selected.size > 0 && (
+                  <>
+                    <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Bulk apply to {selected.size} selected file{selected.size === 1 ? "" : "s"}
+                    </h2>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        list="file-folders"
+                        value={bulkFolder}
+                        onChange={(e) => setBulkFolder(e.target.value)}
+                        placeholder="Move to folder…"
+                        className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      />
+                      <input
+                        list="file-categories"
+                        value={bulkCategory}
+                        onChange={(e) => setBulkCategory(e.target.value)}
+                        placeholder="Set type…"
+                        className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      />
+                      <select
+                        value={bulkAssetId}
+                        onChange={(e) => setBulkAssetId(e.target.value)}
+                        className="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <option value="">Asset: leave as is</option>
+                        {assets?.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkMessage(null);
+                        bulk.mutate();
+                      }}
+                      disabled={!canBulk || bulk.isPending}
+                      className="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      {bulk.isPending ? "Applying…" : `Apply to ${selected.size} & mark reviewed`}
+                    </button>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Files keep their own names — rename them one at a time. Only the fields you fill in change.
+                    </p>
+                  </>
+                )}
+                {bulkMessage && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{bulkMessage}</p>}
+              </div>
+            )}
           </div>
 
           <form onSubmit={submit} className="space-y-4">
@@ -239,7 +394,19 @@ export default function FileReview() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Name</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-medium text-slate-500">Name</label>
+                {(extLower === ".pdf" || PREVIEW_IMAGE.has(extLower)) && (
+                  <button
+                    type="button"
+                    onClick={() => suggest.mutate()}
+                    disabled={suggest.isPending}
+                    className="text-xs text-violet-600 hover:underline disabled:opacity-50 dark:text-violet-400"
+                  >
+                    {suggest.isPending ? "Reading…" : "✨ Suggest with AI"}
+                  </button>
+                )}
+              </div>
               <div className="flex items-center gap-1.5">
                 <input
                   value={baseName}
@@ -407,6 +574,14 @@ export default function FileReview() {
                 Skip <span className="opacity-70">(→)</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={deleteCurrent}
+              disabled={deleteFile.isPending}
+              className="w-full rounded-md border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
+            >
+              Delete file permanently
+            </button>
             <p className="text-xs text-slate-400">
               Renaming or moving changes the real file on the files volume. Nothing is ever overwritten — a name clash
               gets a “-2” suffix.

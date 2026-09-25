@@ -203,6 +203,13 @@ export const api = {
         needsReview?: boolean;
       },
     ) => request<FileDocument>(`/files/${id}/organize`, { method: "POST", body: JSON.stringify(data) }),
+    bulkOrganize: (data: { ids: string[]; folder?: string; category?: string; assetId?: string | null }) =>
+      request<{ results: { id: string; ok: boolean; relPath?: string; error?: string }[] }>("/files/bulk-organize", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    suggestName: (id: string) => request<{ suggestedName: string }>(`/files/${id}/suggest-name`, { method: "POST" }),
+    remove: (id: string) => request<void>(`/files/${id}`, { method: "DELETE" }),
     previewUrl: (id: string) => `${BASE}/files/${id}/download?inline=1`,
     update: (
       id: string,

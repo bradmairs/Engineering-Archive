@@ -1,10 +1,12 @@
 import { createReadStream } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { OrganizeError, moveFile, undoMove } from "../services/fileOrganize.js";
+import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fileOrganize.js";
+import { suggestDocumentName } from "../services/fileNameSuggest.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -130,71 +132,103 @@ export default async function fileRoutes(app: FastifyInstance) {
    * description, and (by default) marks it reviewed. `baseName` excludes the
    * extension, which is always kept.
    */
-  app.post<{
-    Params: { id: string };
-    Body: {
-      baseName?: string;
-      folder?: string;
-      category?: string;
-      assetId?: string | null;
-      description?: string | null;
-      needsReview?: boolean;
-    };
-  }>("/api/files/:id/organize", async (req, reply) => {
+  async function auditOrganize(
+    req: import("fastify").FastifyRequest,
+    before: { id: string; relPath: string; assetId: string | null; category: string | null },
+    result: Awaited<ReturnType<typeof applyOrganize>>,
+    assetId: string | null | undefined,
+  ) {
+    const { updated, moved, category } = result;
+    if (moved.changed) await logAction(req, "file.move", "FileDocument", before.id, { from: before.relPath, to: moved.relPath });
+    if (assetId !== undefined && assetId !== before.assetId) {
+      await logAction(req, "file.reassign", "FileDocument", before.id, {
+        fileName: updated.fileName,
+        fromAssetId: before.assetId,
+        toAssetId: assetId,
+      });
+    }
+    if (category !== undefined && category !== before.category) {
+      await logAction(req, "file.recategorize", "FileDocument", before.id, { from: before.category, to: category });
+    }
+  }
+
+  app.post<{ Params: { id: string }; Body: OrganizeInput }>("/api/files/:id/organize", async (req, reply) => {
     const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send({ error: "not found" });
     const body = req.body ?? {};
-
-    let category: string | undefined;
-    if (body.category !== undefined) {
-      category = body.category.trim().toLowerCase().slice(0, 40);
-      if (!category) return reply.code(400).send({ error: "type cannot be empty" });
-    }
-    if (body.assetId) {
-      const asset = await prisma.asset.findFirst({ where: { id: body.assetId, deletedAt: null }, select: { id: true } });
-      if (!asset) return reply.code(400).send({ error: "asset not found" });
-    }
-
-    let moved;
     try {
-      moved = await moveFile(item, { baseName: body.baseName, folder: body.folder });
+      const result = await applyOrganize(item, body);
+      await auditOrganize(req, item, result, body.assetId);
+      return result.updated;
     } catch (err) {
       if (err instanceof OrganizeError) return reply.code(400).send({ error: err.message });
       throw err;
     }
+  });
 
-    let updated;
+  /**
+   * Applies the same folder/type/asset to many files at once (no renaming —
+   * names are per-file). Each file succeeds or fails on its own; the response
+   * lists the outcome for every id.
+   */
+  app.post<{ Body: { ids?: string[]; folder?: string; category?: string; assetId?: string | null } }>(
+    "/api/files/bulk-organize",
+    async (req, reply) => {
+      const { ids, folder, category, assetId } = req.body ?? {};
+      if (!Array.isArray(ids) || !ids.length) return reply.code(400).send({ error: "ids is required" });
+      if (ids.length > 500) return reply.code(400).send({ error: "at most 500 files at a time" });
+      if (folder === undefined && category === undefined && assetId === undefined) {
+        return reply.code(400).send({ error: "choose a folder, type or asset to apply" });
+      }
+
+      const results: { id: string; ok: boolean; relPath?: string; error?: string }[] = [];
+      for (const id of ids) {
+        const item = await prisma.fileDocument.findUnique({ where: { id } });
+        if (!item) {
+          results.push({ id, ok: false, error: "not found" });
+          continue;
+        }
+        try {
+          const result = await applyOrganize(item, { folder, category, assetId });
+          await auditOrganize(req, item, result, assetId);
+          results.push({ id, ok: true, relPath: result.updated.relPath });
+        } catch (err) {
+          results.push({ id, ok: false, error: err instanceof OrganizeError ? err.message : "unexpected error" });
+        }
+      }
+      return { results };
+    },
+  );
+
+  /** AI-suggested title (base name only) for a document, from its text or first page. Not stored. */
+  app.post<{ Params: { id: string } }>("/api/files/:id/suggest-name", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    const result = await suggestDocumentName(item.relPath);
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    return { suggestedName: result.name };
+  });
+
+  /**
+   * Permanently deletes the file from the files volume and the archive.
+   * Files have no trash, so this is immediate; the UI asks first.
+   */
+  app.delete<{ Params: { id: string } }>("/api/files/:id", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
     try {
-      updated = await prisma.fileDocument.update({
-        where: { id: item.id },
-        data: {
-          ...(moved.changed ? { relPath: moved.relPath, fileName: moved.fileName } : {}),
-          category,
-          assetId: body.assetId,
-          description: body.description === undefined ? undefined : body.description?.trim() || null,
-          needsReview: body.needsReview ?? false,
-        },
-        include: { asset: true },
-      });
+      await fs.unlink(path.join(config.filesRoot, item.relPath));
     } catch (err) {
-      if (moved.changed) await undoMove(item.relPath, moved.relPath);
-      throw err;
+      // Already gone is fine (row is stale); anything else (permissions, NAS
+      // offline) must not silently drop the row while the file is still there.
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        return reply.code(500).send({ error: `Couldn't delete the file: ${(err as Error).message}` });
+      }
     }
-
-    if (moved.changed) {
-      await logAction(req, "file.move", "FileDocument", item.id, { from: item.relPath, to: moved.relPath });
-    }
-    if (body.assetId !== undefined && body.assetId !== item.assetId) {
-      await logAction(req, "file.reassign", "FileDocument", item.id, {
-        fileName: updated.fileName,
-        fromAssetId: item.assetId,
-        toAssetId: body.assetId,
-      });
-    }
-    if (category !== undefined && category !== item.category) {
-      await logAction(req, "file.recategorize", "FileDocument", item.id, { from: item.category, to: category });
-    }
-    return updated;
+    await prisma.fileDocument.updateMany({ where: { revisionOfId: item.id }, data: { revisionOfId: null } });
+    await prisma.fileDocument.delete({ where: { id: item.id } });
+    await logAction(req, "file.delete", "FileDocument", item.id, { relPath: item.relPath });
+    return reply.code(204).send();
   });
 
   /**

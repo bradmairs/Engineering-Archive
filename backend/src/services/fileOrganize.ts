@@ -103,3 +103,52 @@ export async function moveFile(
 export async function undoMove(oldRelPath: string, newRelPath: string): Promise<void> {
   await fs.rename(path.join(config.filesRoot, newRelPath), path.join(config.filesRoot, oldRelPath)).catch(() => undefined);
 }
+
+export interface OrganizeInput {
+  baseName?: string;
+  folder?: string;
+  category?: string;
+  assetId?: string | null;
+  description?: string | null;
+  needsReview?: boolean;
+}
+
+type FileRow = NonNullable<Awaited<ReturnType<typeof prisma.fileDocument.findUnique>>>;
+
+/**
+ * Validates and applies a rename/move/type/asset/description change to one
+ * file (and marks it reviewed unless told otherwise). Shared by the single
+ * and bulk File Review endpoints. Throws OrganizeError for bad input.
+ */
+export async function applyOrganize(item: FileRow, input: OrganizeInput) {
+  let category: string | undefined;
+  if (input.category !== undefined) {
+    category = input.category.trim().toLowerCase().slice(0, 40);
+    if (!category) throw new OrganizeError("type cannot be empty");
+  }
+  if (input.assetId) {
+    const asset = await prisma.asset.findFirst({ where: { id: input.assetId, deletedAt: null }, select: { id: true } });
+    if (!asset) throw new OrganizeError("asset not found");
+  }
+
+  const moved = await moveFile(item, { baseName: input.baseName, folder: input.folder });
+
+  let updated;
+  try {
+    updated = await prisma.fileDocument.update({
+      where: { id: item.id },
+      data: {
+        ...(moved.changed ? { relPath: moved.relPath, fileName: moved.fileName } : {}),
+        category,
+        assetId: input.assetId,
+        description: input.description === undefined ? undefined : input.description?.trim() || null,
+        needsReview: input.needsReview ?? false,
+      },
+      include: { asset: true },
+    });
+  } catch (err) {
+    if (moved.changed) await undoMove(item.relPath, moved.relPath);
+    throw err;
+  }
+  return { updated, moved, category };
+}
