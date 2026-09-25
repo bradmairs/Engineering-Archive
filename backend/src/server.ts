@@ -20,6 +20,7 @@ import savedSearchRoutes from "./routes/savedSearches.js";
 import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import shareLinkRoutes from "./routes/shareLinks.js";
+import standardsRoutes from "./routes/standards.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
 import trashRoutes from "./routes/trash.js";
@@ -70,6 +71,7 @@ await app.register(async (protectedApp) => {
   await protectedApp.register(savedSearchRoutes);
   await protectedApp.register(reportRoutes);
   await protectedApp.register(uploadRoutes);
+  await protectedApp.register(standardsRoutes);
 
   // Admin-only, regardless of HTTP method — these expose or manage things
   // (other people's logins, security-sensitive audit history, integration

@@ -58,6 +58,40 @@ export default async function openapiRoutes(app: FastifyInstance) {
           responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
         },
       },
+      "/api/external/standards": {
+        get: {
+          operationId: "listStandards",
+          summary: "All engineering standards/specification profiles (summary fields only)",
+          responses: { "200": { description: "OK" } },
+        },
+      },
+      "/api/external/standards/{slug}": {
+        get: {
+          operationId: "getStandard",
+          summary: "A single standards profile, with its full rule set",
+          parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
+        },
+      },
+      "/api/external/standards/{slug}/documents": {
+        get: {
+          operationId: "listStandardDocuments",
+          summary: "Reference documents attached to a standards profile",
+          parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
+        },
+      },
+      "/api/external/standards/{slug}/documents/{docId}": {
+        get: {
+          operationId: "downloadStandardDocument",
+          summary: "Download a standards profile's reference document",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+            { name: "docId", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
+        },
+      },
     },
   }));
 }

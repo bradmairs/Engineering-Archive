@@ -20,6 +20,9 @@ import type {
   SearchResponse,
   ShareLink,
   SiteVisitReport,
+  StandardsDocument,
+  StandardsProfile,
+  StandardsProfileSummary,
   Stats,
   StorageStats,
   Tag,
@@ -240,6 +243,49 @@ export const api = {
     create: (name: string, scope: string, params: Record<string, unknown>) =>
       request<SavedSearch>("/saved-searches", { method: "POST", body: JSON.stringify({ name, scope, params }) }),
     remove: (id: string) => request<void>(`/saved-searches/${id}`, { method: "DELETE" }),
+  },
+
+  standards: {
+    list: () => request<{ items: StandardsProfileSummary[] }>("/standards"),
+    get: (id: string) => request<StandardsProfile>(`/standards/${id}`),
+    create: (data: {
+      slug: string;
+      name: string;
+      description?: string | null;
+      extendsSlug?: string | null;
+      abstract?: boolean;
+      category?: string | null;
+      jurisdiction?: string | null;
+      rulesYaml?: string;
+    }) => request<StandardsProfile>("/standards", { method: "POST", body: JSON.stringify(data) }),
+    update: (
+      id: string,
+      data: Partial<{
+        slug: string;
+        name: string;
+        description: string | null;
+        extendsSlug: string | null;
+        abstract: boolean;
+        category: string | null;
+        jurisdiction: string | null;
+        rulesYaml: string;
+      }>,
+    ) => request<StandardsProfile>(`/standards/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/standards/${id}`, { method: "DELETE" }),
+    uploadDocument: async (id: string, file: File, description?: string): Promise<StandardsDocument> => {
+      const form = new FormData();
+      form.append("file", file);
+      if (description) form.append("description", description);
+      const res = await fetch(`${BASE}/standards/${id}/documents`, { method: "POST", body: form });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+      }
+      return res.json() as Promise<StandardsDocument>;
+    },
+    documentDownloadUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}`,
+    removeDocument: (id: string, docId: string) =>
+      request<void>(`/standards/${id}/documents/${docId}`, { method: "DELETE" }),
   },
 
   upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
