@@ -1,7 +1,13 @@
+import { createReadStream } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
+import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
 import { runSearch } from "../services/searchQuery.js";
+import { parseRulesText } from "../services/standardsRules.js";
+import { contentDisposition } from "../utils/contentDisposition.js";
+import { mimeForExt } from "../utils/mime.js";
 
 /**
  * Read-only API for other services (SirisAI in particular, via its OpenAPI
@@ -119,4 +125,77 @@ export default async function externalRoutes(app: FastifyInstance) {
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
     return asset;
   });
+
+  // Engineering standards/specification profiles — fetched live at review
+  // time by the Siris Engineering Reviewer app instead of it bundling its
+  // own copies. `slug` (not the internal cuid) is the public identifier,
+  // and doubles as the `id` field in the Profile shape Reviewer expects.
+  app.get("/api/external/standards", read, async () => {
+    const profiles = await prisma.standardsProfile.findMany({
+      orderBy: { name: "asc" },
+      select: { slug: true, name: true, category: true, jurisdiction: true, extendsSlug: true, abstract: true },
+    });
+    return {
+      items: profiles.map((p) => ({
+        slug: p.slug,
+        name: p.name,
+        category: p.category,
+        jurisdiction: p.jurisdiction,
+        extends: p.extendsSlug,
+        abstract: p.abstract,
+      })),
+    };
+  });
+
+  app.get<{ Params: { slug: string } }>("/api/external/standards/:slug", read, async (req, reply) => {
+    const profile = await prisma.standardsProfile.findUnique({ where: { slug: req.params.slug } });
+    if (!profile) return reply.code(404).send({ error: "not found" });
+
+    let rules;
+    try {
+      rules = parseRulesText(profile.rulesYaml);
+    } catch (err) {
+      return reply.code(500).send({ error: `Stored rules for '${profile.slug}' are invalid: ${(err as Error).message}` });
+    }
+
+    return {
+      id: profile.slug,
+      name: profile.name,
+      description: profile.description,
+      extends: profile.extendsSlug,
+      abstract: profile.abstract,
+      rules,
+    };
+  });
+
+  app.get<{ Params: { slug: string } }>(
+    "/api/external/standards/:slug/documents",
+    read,
+    async (req, reply) => {
+      const profile = await prisma.standardsProfile.findUnique({ where: { slug: req.params.slug } });
+      if (!profile) return reply.code(404).send({ error: "not found" });
+      const documents = await prisma.standardsDocument.findMany({
+        where: { profileId: profile.id },
+        orderBy: { uploadedAt: "desc" },
+        select: { id: true, filename: true, description: true, fileSize: true, mimeType: true },
+      });
+      return { items: documents };
+    },
+  );
+
+  app.get<{ Params: { slug: string; docId: string } }>(
+    "/api/external/standards/:slug/documents/:docId",
+    read,
+    async (req, reply) => {
+      const profile = await prisma.standardsProfile.findUnique({ where: { slug: req.params.slug } });
+      if (!profile) return reply.code(404).send();
+      const doc = await prisma.standardsDocument.findUnique({ where: { id: req.params.docId } });
+      if (!doc || doc.profileId !== profile.id) return reply.code(404).send();
+
+      const abs = path.join(config.standardsDocsDir, doc.storagePath);
+      reply.header("Content-Type", doc.mimeType || mimeForExt(path.extname(doc.filename)));
+      reply.header("Content-Disposition", contentDisposition("attachment", doc.filename));
+      return reply.send(createReadStream(abs));
+    },
+  );
 }

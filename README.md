@@ -177,6 +177,28 @@ the same as the APD project and photos land on it automatically, with
 `needsReview` left `true` since it's a fuzzy match. Passing `assetId`
 explicitly instead skips matching entirely and clears `needsReview`.
 
+### Siris Engineering Reviewer
+
+The [Siris Engineering Reviewer](https://github.com/bradmairs/siris-engineering-reviewer)
+app checks designs against engineering standards at review time, fetching
+each standard live from this archive rather than bundling its own copies —
+so updating a rule here in the **Standards** page is immediately live for
+Reviewer's next run, with no redeploy on its side. It reads:
+
+- `GET /api/external/standards` — every profile's summary fields (slug,
+  name, category, jurisdiction, extends, abstract)
+- `GET /api/external/standards/{slug}` — a single profile's full rule set,
+  shaped as `{ id, name, description, extends, abstract, rules: [...] }`
+  (`id` here is the slug)
+- `GET /api/external/standards/{slug}/documents` — the reference documents
+  attached to a profile
+- `GET /api/external/standards/{slug}/documents/{docId}` — downloads one of
+  those documents
+
+Create a **read**-scoped API key from the Integrations page, then set
+`SIRIS_ARCHIVE_BASE_URL` (this app's URL) and `SIRIS_ARCHIVE_API_KEY` (the
+key) in Reviewer's `.env`.
+
 ## Running with Docker (production)
 
 The app is designed to run in Docker on a Linux server, reading your NAS
@@ -402,6 +424,33 @@ than just streaming a throwaway download like before. Past reports are
 listed underneath with who generated them and when, a download link, and
 an admin-only delete button. Deleting an asset also deletes its saved
 reports.
+
+## Standards (engineering specifications)
+
+The **Standards** page is a separate store for engineering standards and
+design specifications — council design manuals, Melbourne Water
+requirements, AS/NZS clauses, that kind of thing — distinct from the
+general Files browser. Each standard ("profile") holds both a structured
+rule set and the source reference document(s) (PDF/spec) it was taken
+from:
+
+- **Metadata**: a slug (its public id), name, description, optional
+  category/jurisdiction, and an optional `extends` slug for profiles built
+  on a base profile.
+- **Rules**: edited as a YAML or JSON list in a plain textarea — each rule
+  is `{ id, parameter, value, title, document, clause, verified, note }`,
+  where `parameter` is a dotted key (e.g. `min_cover_m.road`) and `value`
+  is whatever JSON shape that rule needs (a number, string, or nested
+  object). This app never interprets `parameter`/`value` — it just stores
+  and serves them.
+- **Reference documents**: one or more uploaded PDFs/specs per profile,
+  stored under `APP_DATA_DIR/standards-docs/` (not the NAS volumes, since
+  these are admin-uploaded references rather than scanned site files).
+
+Reading is available to any signed-in user (viewer or admin); creating,
+editing, and uploading/deleting documents is admin-only, the same split as
+the Files browser. See **Integrations** below for how another app fetches
+these live over the API.
 
 ## Backup & disaster recovery
 

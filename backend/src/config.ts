@@ -26,6 +26,10 @@ export const config = {
     return path.join(this.dataDir, "reports");
   },
 
+  get standardsDocsDir() {
+    return path.join(this.dataDir, "standards-docs");
+  },
+
   scanIntervalMinutes: Number(process.env.SCAN_INTERVAL_MINUTES ?? 60),
   scanOnStartup: bool(process.env.SCAN_ON_STARTUP, true),
 

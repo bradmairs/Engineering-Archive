@@ -294,3 +294,34 @@ export interface CsvImportResult {
   updated: number;
   warnings: string[];
 }
+
+export interface StandardsDocument {
+  id: string;
+  profileId: string;
+  filename: string;
+  fileSize: number;
+  mimeType: string | null;
+  description: string | null;
+  uploadedAt: string;
+}
+
+export interface StandardsProfileSummary {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  extendsSlug: string | null;
+  abstract: boolean;
+  category: string | null;
+  jurisdiction: string | null;
+  rulesYaml: string;
+  createdAt: string;
+  updatedAt: string;
+  documentCount: number;
+  ruleCount: number;
+  rulesValid: boolean;
+}
+
+export interface StandardsProfile extends Omit<StandardsProfileSummary, "documentCount" | "ruleCount" | "rulesValid"> {
+  documents: StandardsDocument[];
+}
