@@ -42,7 +42,7 @@ same name as the folder you already keep its photos in (e.g. a folder
 do the sorting for geotagged phone/drone photos.
 
 Auto-matched items are flagged `needsReview` until you confirm or reassign
-them in the UI, so nothing gets silently mis-filed. The **Review** page
+them in the UI, so nothing gets silently mis-filed. The **Media Review** page
 steps through everything that needs review one at a time (asset dropdown
 pre-filled with the auto-match, confirm with Enter, skip with →) instead of
 hunting through the gallery. A "Delete from archive & NAS" button is also
@@ -56,6 +56,41 @@ queue.
 General files (drawings, PDFs, spreadsheets, docs) are indexed the same way
 via folder-name matching and get a best-guess `category` from their file
 extension.
+
+### File review
+
+Documents scanned from `FILES_ROOT` start out flagged for review too. The
+admin-only **File Review** page steps through them one at a time with a
+preview (PDFs, images and text show in place; other types offer a download)
+and lets you, in one step:
+
+- **Rename** the file (base name only — the extension is kept),
+- **Move** it into a folder on the files volume (pick an existing one, or
+  type a new path to create it; quick-picks suggest `<asset>`,
+  `<asset>/<type>` and `<type>`),
+- set its **type** (drawing, document, spreadsheet, other, or your own), and
+- assign or create its **asset**, plus an optional description.
+
+Renaming/moving changes the real file on the volume and never overwrites —
+a clash gets a `-2` suffix. Folders can't escape the files volume (`..` and
+absolute paths are rejected). A type you set is kept when a later scan sees
+the file change. The dashboard's "Files to review" card links to the queue.
+
+Beyond the one-at-a-time flow:
+
+- **Bulk apply** — tick files in the "Up next" list, then set a folder, type
+  and/or asset for all of them at once (only the fields you fill in change;
+  names stay per-file). Each file succeeds or fails on its own.
+- **Suggest with AI** — for PDFs and images (needs `AI_VISION_ENABLED`),
+  proposes a document title from the PDF's text, or from its first page for
+  scans, and drops it in the Name field for you to edit. It's never applied
+  automatically.
+- **Delete file permanently** — removes the file from the files volume and
+  the archive after a confirmation. Files have no trash, so this can't be
+  undone.
+
+Audit-log entries: `file.move`, `file.reassign`, `file.recategorize`,
+`file.delete`.
 
 ### Drawing/document versioning
 
