@@ -447,6 +447,31 @@ from:
   stored under `APP_DATA_DIR/standards-docs/` (not the NAS volumes, since
   these are admin-uploaded references rather than scanned site files).
 
+### Browsing standards (for people)
+
+The Standards page opens as a library you can search and filter:
+
+- **Standards tab** — cards with category/jurisdiction chips and a search
+  box that also looks inside rule text (title, parameter, clause, notes).
+- **Documents tab** — every uploaded reference document across all
+  standards, searchable by filename, description or standard.
+- **Standard page** — description, what it builds on / who builds on it,
+  its reference documents, and a readable rules table. Documents open in an
+  in-page viewer (PDFs and images; other types download), with "Open in new
+  tab" and "Download". A rule's `document` (e.g. "AS/NZS 3500.3") gets a
+  **View** shortcut when an uploaded file's name or description matches it.
+  For profiles with `extends`, **Applied** shows what the Reviewer will
+  actually use — the base rules with this profile's rules merged over them
+  by `parameter` (a child rule replaces a base rule with the same
+  parameter) — and **This profile only** shows just its own rules.
+- **Edit** (admin only, `/standards/<id>/edit`) is the metadata/rules/upload
+  form.
+
+The document viewer frames `/api/standards/<id>/documents/<docId>` from
+the same origin, so nginx serves just that route with
+`X-Frame-Options: SAMEORIGIN` / `frame-ancestors 'self'`; everything else
+stays `DENY`/`'none'`.
+
 Reading is available to any signed-in user (viewer or admin); creating,
 editing, and uploading/deleting documents is admin-only, the same split as
 the Files browser. See **Integrations** below for how another app fetches

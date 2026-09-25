@@ -21,6 +21,7 @@ import type {
   ShareLink,
   SiteVisitReport,
   StandardsDocument,
+  StandardsLibraryDocument,
   StandardsProfile,
   StandardsProfileSummary,
   Stats,
@@ -283,7 +284,9 @@ export const api = {
       }
       return res.json() as Promise<StandardsDocument>;
     },
+    documents: () => request<{ items: StandardsLibraryDocument[] }>("/standard-documents"),
     documentDownloadUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}`,
+    documentViewUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}?inline=1`,
     removeDocument: (id: string, docId: string) =>
       request<void>(`/standards/${id}/documents/${docId}`, { method: "DELETE" }),
   },

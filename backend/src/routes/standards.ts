@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { parseRulesText, summarizeRules } from "../services/standardsRules.js";
+import { parseRulesText, resolveEffectiveRules, summarizeRules } from "../services/standardsRules.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 import { mimeForExt } from "../utils/mime.js";
 
@@ -16,6 +16,8 @@ function sanitizeSegment(input: string): string {
 }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+const INLINE_SAFE_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"]);
 
 interface ProfileBody {
   slug?: string;
@@ -85,13 +87,64 @@ export default async function standardsRoutes(app: FastifyInstance) {
     }
   });
 
+  // Reader-facing detail: the stored profile plus everything a person browsing
+  // it wants resolved — its own parsed rules, the effective rule set after
+  // its extends chain is merged (what the Reviewer will apply), inherited
+  // reference documents, and which profiles build on it.
   app.get<{ Params: { id: string } }>("/api/standards/:id", async (req, reply) => {
     const profile = await prisma.standardsProfile.findUnique({
       where: { id: req.params.id },
       include: { documents: { orderBy: { uploadedAt: "desc" } } },
     });
     if (!profile) return reply.code(404).send({ error: "not found" });
-    return profile;
+
+    const all = await prisma.standardsProfile.findMany({
+      select: { id: true, slug: true, name: true, extendsSlug: true, rulesYaml: true },
+    });
+    const bySlug = new Map(all.map((p) => [p.slug, p]));
+
+    let rules: ReturnType<typeof parseRulesText> = [];
+    let rulesError: string | null = null;
+    try {
+      rules = parseRulesText(profile.rulesYaml);
+    } catch (err) {
+      rulesError = (err as Error).message;
+    }
+
+    const resolved = resolveEffectiveRules(profile.slug, bySlug);
+    const ancestorIds = resolved.ancestors.map((a) => a.id);
+    const inheritedDocs = ancestorIds.length
+      ? await prisma.standardsDocument.findMany({
+          where: { profileId: { in: ancestorIds } },
+          orderBy: { uploadedAt: "desc" },
+        })
+      : [];
+    const refById = new Map(all.map((p) => [p.id, { id: p.id, slug: p.slug, name: p.name }]));
+
+    return {
+      ...profile,
+      rules,
+      rulesError,
+      effectiveRules: resolved.rules,
+      ancestors: resolved.ancestors,
+      missingParent: resolved.missingParent,
+      warnings: resolved.warnings,
+      inheritedDocuments: inheritedDocs.map((d) => ({ ...d, profile: refById.get(d.profileId)! })),
+      children: all
+        .filter((p) => p.extendsSlug === profile.slug)
+        .map((p) => ({ id: p.id, slug: p.slug, name: p.name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  });
+
+  // Every reference document across all standards, for the cross-standard
+  // "Documents" library view.
+  app.get("/api/standard-documents", async () => {
+    const docs = await prisma.standardsDocument.findMany({
+      orderBy: { uploadedAt: "desc" },
+      include: { profile: { select: { id: true, slug: true, name: true, category: true, jurisdiction: true } } },
+    });
+    return { items: docs.map(({ storagePath: _storagePath, ...d }) => d) };
   });
 
   app.put<{ Params: { id: string }; Body: ProfileBody }>("/api/standards/:id", async (req, reply) => {
@@ -194,14 +247,20 @@ export default async function standardsRoutes(app: FastifyInstance) {
     return reply.code(201).send(doc);
   });
 
-  app.get<{ Params: { id: string; docId: string } }>(
+  // Download by default; `?inline=1` lets the browser show it in place
+  // (in-app viewer / new tab) — but only for types a browser renders safely
+  // as a passive document. Anything else still downloads.
+  app.get<{ Params: { id: string; docId: string }; Querystring: { inline?: string } }>(
     "/api/standards/:id/documents/:docId",
     async (req, reply) => {
       const doc = await prisma.standardsDocument.findUnique({ where: { id: req.params.docId } });
       if (!doc || doc.profileId !== req.params.id) return reply.code(404).send();
       const abs = path.join(config.standardsDocsDir, doc.storagePath);
-      reply.header("Content-Type", doc.mimeType || mimeForExt(path.extname(doc.filename)));
-      reply.header("Content-Disposition", contentDisposition("attachment", doc.filename));
+      const mime = doc.mimeType || mimeForExt(path.extname(doc.filename));
+      const inline = req.query.inline === "1" && INLINE_SAFE_MIME.has(mime.toLowerCase());
+      reply.header("Content-Type", mime);
+      reply.header("Content-Disposition", contentDisposition(inline ? "inline" : "attachment", doc.filename));
+      reply.header("Cache-Control", "private, max-age=0, must-revalidate");
       return reply.send(createReadStream(abs));
     },
   );

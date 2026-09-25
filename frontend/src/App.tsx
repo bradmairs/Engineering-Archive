@@ -20,6 +20,7 @@ import Search from "./pages/Search";
 import Share from "./pages/Share";
 import Standards from "./pages/Standards";
 import StandardsDetail from "./pages/StandardsDetail";
+import StandardsView from "./pages/StandardsView";
 import Trash from "./pages/Trash";
 import Upload from "./pages/Upload";
 import Users from "./pages/Users";
@@ -79,7 +80,9 @@ export default function App() {
             <Route path="/assets/:id" element={<AssetDetail />} />
             <Route path="/files" element={<Files />} />
             <Route path="/standards" element={<Standards />} />
-            <Route path="/standards/:id" element={<StandardsDetail />} />
+            <Route path="/standards/new" element={<RequireAdmin><StandardsDetail /></RequireAdmin>} />
+            <Route path="/standards/:id" element={<StandardsView />} />
+            <Route path="/standards/:id/edit" element={<RequireAdmin><StandardsDetail /></RequireAdmin>} />
             <Route path="/duplicates" element={<Duplicates />} />
             <Route
               path="/integrations"

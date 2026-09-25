@@ -18,7 +18,7 @@ const EMPTY_FORM = {
 
 export default function StandardsDetail() {
   const { id } = useParams<{ id: string }>();
-  const isNew = id === "new";
+  const isNew = !id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAdmin } = useAuth();
@@ -62,16 +62,16 @@ export default function StandardsDetail() {
     mutationFn: () => api.standards.create(payload()),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["standards"] });
-      navigate(`/standards/${created.id}`, { replace: true });
+      navigate(`/standards/${created.id}/edit`, { replace: true });
     },
     onError: (err: Error) => setError(err.message),
   });
 
   const update = useMutation({
     mutationFn: () => api.standards.update(id!, payload()),
-    onSuccess: (updated) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["standards"] });
-      queryClient.setQueryData(["standards", id], updated);
+      queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
       setError(null);
     },
     onError: (err: Error) => setError(err.message),
@@ -81,6 +81,7 @@ export default function StandardsDetail() {
     mutationFn: () => api.standards.remove(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["standards"] });
+      queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
       navigate("/standards");
     },
   });
@@ -88,14 +89,18 @@ export default function StandardsDetail() {
   const uploadDoc = useMutation({
     mutationFn: (file: File) => api.standards.uploadDocument(id!, file, docDescription.trim() || undefined),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["standards", id] });
+      queryClient.invalidateQueries({ queryKey: ["standards"] });
+      queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
       setDocDescription("");
     },
   });
 
   const removeDoc = useMutation({
     mutationFn: (docId: string) => api.standards.removeDocument(id!, docId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["standards", id] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["standards"] });
+      queryClient.invalidateQueries({ queryKey: ["standard-documents"] });
+    },
   });
 
   function submit() {
@@ -108,12 +113,15 @@ export default function StandardsDetail() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <button onClick={() => navigate("/standards")} className="mb-4 text-sm text-brand-600 hover:underline">
-        ← Back to Standards
+      <button
+        onClick={() => navigate(isNew ? "/standards" : `/standards/${id}`)}
+        className="mb-4 text-sm text-brand-600 hover:underline"
+      >
+        {isNew ? "← Back to Standards" : "← Back to standard"}
       </button>
 
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{isNew ? "New standard" : profile?.name}</h1>
+        <h1 className="text-xl font-semibold">{isNew ? "New standard" : `Edit: ${profile?.name}`}</h1>
         {!isNew && isAdmin && (
           <button
             onClick={() => {
@@ -252,7 +260,9 @@ export default function StandardsDetail() {
                 >
                   <div className="min-w-0">
                     <a
-                      href={api.standards.documentDownloadUrl(id!, doc.id)}
+                      href={api.standards.documentViewUrl(id!, doc.id)}
+                      target="_blank"
+                      rel="noreferrer"
                       className="truncate text-brand-600 hover:underline"
                     >
                       {doc.filename}

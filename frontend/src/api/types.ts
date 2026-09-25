@@ -322,6 +322,40 @@ export interface StandardsProfileSummary {
   rulesValid: boolean;
 }
 
+export interface StandardsRule {
+  id: string;
+  parameter: string;
+  value: unknown;
+  title: string;
+  document: string | null;
+  clause: string | null;
+  verified: boolean;
+  note: string | null;
+}
+
+export interface StandardsProfileRef {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface StandardsEffectiveRule extends StandardsRule {
+  source: StandardsProfileRef;
+  overrides: StandardsProfileRef | null;
+}
+
 export interface StandardsProfile extends Omit<StandardsProfileSummary, "documentCount" | "ruleCount" | "rulesValid"> {
   documents: StandardsDocument[];
+  rules: StandardsRule[];
+  rulesError: string | null;
+  effectiveRules: StandardsEffectiveRule[];
+  ancestors: StandardsProfileRef[];
+  missingParent: string | null;
+  warnings: string[];
+  inheritedDocuments: (StandardsDocument & { profile: StandardsProfileRef })[];
+  children: StandardsProfileRef[];
+}
+
+export interface StandardsLibraryDocument extends StandardsDocument {
+  profile: StandardsProfileRef & { category: string | null; jurisdiction: string | null };
 }

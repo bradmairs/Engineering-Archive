@@ -74,3 +74,75 @@ export function summarizeRules(text: string): { ruleCount: number; rulesValid: b
     return { ruleCount: 0, rulesValid: false };
   }
 }
+
+export interface ProfileRef {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface EffectiveRule extends StandardsRule {
+  /** The profile in the extends chain that this rule (as applied) comes from. */
+  source: ProfileRef;
+  /** Set when this rule replaced a same-`parameter` rule from a base profile. */
+  overrides: ProfileRef | null;
+}
+
+interface ChainProfile extends ProfileRef {
+  extendsSlug: string | null;
+  rulesYaml: string;
+}
+
+/**
+ * Resolves what the Siris Engineering Reviewer actually applies for a
+ * profile: its extends chain merged root → leaf, keyed by `parameter`, so a
+ * child rule replaces a base rule with the same parameter (keeping the base
+ * rule's position, like the Reviewer's own dict merge). Read-only display
+ * helper — the external API still returns each profile's own rules and
+ * leaves merging to the Reviewer.
+ */
+export function resolveEffectiveRules(
+  slug: string,
+  bySlug: Map<string, ChainProfile>,
+): { rules: EffectiveRule[]; ancestors: ProfileRef[]; missingParent: string | null; warnings: string[] } {
+  const chain: ChainProfile[] = [];
+  const seen = new Set<string>();
+  const warnings: string[] = [];
+  let missingParent: string | null = null;
+
+  let cur = bySlug.get(slug);
+  while (cur) {
+    if (seen.has(cur.slug)) {
+      warnings.push(`Circular "extends" involving '${cur.slug}'`);
+      break;
+    }
+    seen.add(cur.slug);
+    chain.unshift(cur);
+    if (!cur.extendsSlug) break;
+    const parent = bySlug.get(cur.extendsSlug);
+    if (!parent) missingParent = cur.extendsSlug;
+    cur = parent;
+  }
+
+  const merged = new Map<string, EffectiveRule>();
+  for (const profile of chain) {
+    let rules: StandardsRule[] = [];
+    try {
+      rules = parseRulesText(profile.rulesYaml);
+    } catch (err) {
+      warnings.push(`Rules for '${profile.slug}' are invalid: ${(err as Error).message}`);
+    }
+    const source = { id: profile.id, slug: profile.slug, name: profile.name };
+    for (const rule of rules) {
+      const previous = merged.get(rule.parameter);
+      merged.set(rule.parameter, { ...rule, source, overrides: previous ? previous.source : null });
+    }
+  }
+
+  return {
+    rules: [...merged.values()],
+    ancestors: chain.slice(0, -1).map(({ id, slug: s, name }) => ({ id, slug: s, name })),
+    missingParent,
+    warnings,
+  };
+}
