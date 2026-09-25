@@ -151,7 +151,7 @@ export default function Review() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Review queue</h1>
+        <h1 className="text-xl font-semibold">Media review</h1>
         {queue && queue.length > 0 && (
           <span className="text-sm text-slate-500">
             {initialCount - queue.length + 1} of {initialCount}

@@ -227,6 +227,7 @@ export interface FileDocument {
   modifiedAt: string;
   assetId: string | null;
   asset?: Asset | null;
+  needsReview: boolean;
   revisionLabel: string | null;
   revisionOfId: string | null;
   ocrText: string | null;
@@ -281,6 +282,7 @@ export interface Stats {
   unassignedMedia: number;
   needsReview: number;
   totalFiles: number;
+  filesNeedReview: number;
   totalAssets: number;
   byAssetType: { id: string; label: string; color: string | null; _count: { assets: number } }[];
   aiEnabled: boolean;

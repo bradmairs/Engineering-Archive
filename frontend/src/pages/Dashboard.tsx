@@ -64,9 +64,10 @@ export default function Dashboard() {
             <StatCard label="Photos" value={stats.totalPhotos} to="/gallery?kind=PHOTO" />
             <StatCard label="Videos" value={stats.totalVideos} to="/gallery?kind=VIDEO" />
             <StatCard label="Unassigned media" value={stats.unassignedMedia} to="/gallery?unassigned=true" />
-            <StatCard label="Needs review" value={stats.needsReview} to="/gallery?needsReview=true" />
+            <StatCard label="Media to review" value={stats.needsReview} to="/gallery?needsReview=true" />
             <StatCard label="Assets" value={stats.totalAssets} to="/assets" />
             <StatCard label="Files" value={stats.totalFiles} to="/files" />
+            <StatCard label="Files to review" value={stats.filesNeedReview} to="/file-review" />
             {stats.aiEnabled && (
               <StatCard label="AI-analyzed" value={stats.aiAnalyzed} to="/gallery?needsReview=true" />
             )}

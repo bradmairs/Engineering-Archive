@@ -23,6 +23,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       unassignedMedia,
       needsReview,
       totalFiles,
+      filesNeedReview,
       totalAssets,
       byAssetType,
       aiAnalyzed,
@@ -34,6 +35,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
       prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
       prisma.fileDocument.count(),
+      prisma.fileDocument.count({ where: { needsReview: true } }),
       prisma.asset.count({ where: { deletedAt: null } }),
       prisma.assetType.findMany({
         select: { id: true, label: true, color: true, _count: { select: { assets: true } } },
@@ -49,6 +51,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       unassignedMedia,
       needsReview,
       totalFiles,
+      filesNeedReview,
       totalAssets,
       byAssetType,
       aiEnabled: config.aiVisionEnabled,

@@ -15,6 +15,7 @@ import Integrations from "./pages/Integrations";
 import Login from "./pages/Login";
 import MapView from "./pages/MapView";
 import MediaDetail from "./pages/MediaDetail";
+import FileReview from "./pages/FileReview";
 import Review from "./pages/Review";
 import Search from "./pages/Search";
 import Share from "./pages/Share";
@@ -72,6 +73,14 @@ export default function App() {
               element={
                 <RequireAdmin>
                   <Review />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/file-review"
+              element={
+                <RequireAdmin>
+                  <FileReview />
                 </RequireAdmin>
               }
             />

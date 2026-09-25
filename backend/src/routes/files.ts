@@ -4,26 +4,31 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { OrganizeError, moveFile, undoMove } from "../services/fileOrganize.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
+
+const INLINE_SAFE_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"]);
 
 interface ListQuery {
   assetId?: string;
   category?: string;
   q?: string;
   unassigned?: string;
+  needsReview?: string;
   page?: string;
   pageSize?: string;
 }
 
 function buildFileWhere(query: ListQuery): Record<string, unknown> {
-  const { assetId, category, q, unassigned } = query;
+  const { assetId, category, q, unassigned, needsReview } = query;
   const where: Record<string, unknown> = {};
   if (assetId) where.assetId = assetId;
   if (unassigned === "true") where.assetId = null;
   if (category) where.category = category;
+  if (needsReview === "true") where.needsReview = true;
   if (q) where.fileName = { contains: q };
   return where;
 }
@@ -77,17 +82,117 @@ export default async function fileRoutes(app: FastifyInstance) {
 
   app.patch<{
     Params: { id: string };
-    Body: { assetId?: string | null; category?: string; description?: string; revisionLabel?: string | null };
+    Body: {
+      assetId?: string | null;
+      category?: string;
+      description?: string;
+      revisionLabel?: string | null;
+      needsReview?: boolean;
+    };
   }>("/api/files/:id", async (req, reply) => {
     const existing = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!existing) return reply.code(404).send({ error: "not found" });
-    const updated = await prisma.fileDocument.update({ where: { id: req.params.id }, data: req.body });
-    if (req.body.assetId !== undefined && req.body.assetId !== existing.assetId) {
+    // Whitelist — the body must never be able to set relPath/checksum/etc.
+    const { assetId, category, description, revisionLabel, needsReview } = req.body ?? {};
+    const updated = await prisma.fileDocument.update({
+      where: { id: req.params.id },
+      data: { assetId, category, description, revisionLabel, needsReview },
+    });
+    if (assetId !== undefined && assetId !== existing.assetId) {
       await logAction(req, "file.reassign", "FileDocument", existing.id, {
         fileName: existing.fileName,
         fromAssetId: existing.assetId,
-        toAssetId: req.body.assetId,
+        toAssetId: assetId,
       });
+    }
+    return updated;
+  });
+
+  /** Existing folders and file types, for the File Review pickers and Files filter. */
+  app.get("/api/files/facets", async () => {
+    const rows = await prisma.fileDocument.findMany({ select: { relPath: true, category: true } });
+    const folders = new Set<string>();
+    for (const { relPath } of rows) {
+      const parts = relPath.split("/").slice(0, -1);
+      for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join("/"));
+    }
+    const categories = new Set(["drawing", "document", "spreadsheet", "other"]);
+    for (const { category } of rows) if (category) categories.add(category);
+    return {
+      folders: [...folders].sort((a, b) => a.localeCompare(b)),
+      categories: [...categories].sort((a, b) => a.localeCompare(b)),
+    };
+  });
+
+  /**
+   * File Review's single "apply" step: optionally renames the file and/or
+   * moves it to another folder on the files volume, sets type/asset/
+   * description, and (by default) marks it reviewed. `baseName` excludes the
+   * extension, which is always kept.
+   */
+  app.post<{
+    Params: { id: string };
+    Body: {
+      baseName?: string;
+      folder?: string;
+      category?: string;
+      assetId?: string | null;
+      description?: string | null;
+      needsReview?: boolean;
+    };
+  }>("/api/files/:id/organize", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    const body = req.body ?? {};
+
+    let category: string | undefined;
+    if (body.category !== undefined) {
+      category = body.category.trim().toLowerCase().slice(0, 40);
+      if (!category) return reply.code(400).send({ error: "type cannot be empty" });
+    }
+    if (body.assetId) {
+      const asset = await prisma.asset.findFirst({ where: { id: body.assetId, deletedAt: null }, select: { id: true } });
+      if (!asset) return reply.code(400).send({ error: "asset not found" });
+    }
+
+    let moved;
+    try {
+      moved = await moveFile(item, { baseName: body.baseName, folder: body.folder });
+    } catch (err) {
+      if (err instanceof OrganizeError) return reply.code(400).send({ error: err.message });
+      throw err;
+    }
+
+    let updated;
+    try {
+      updated = await prisma.fileDocument.update({
+        where: { id: item.id },
+        data: {
+          ...(moved.changed ? { relPath: moved.relPath, fileName: moved.fileName } : {}),
+          category,
+          assetId: body.assetId,
+          description: body.description === undefined ? undefined : body.description?.trim() || null,
+          needsReview: body.needsReview ?? false,
+        },
+        include: { asset: true },
+      });
+    } catch (err) {
+      if (moved.changed) await undoMove(item.relPath, moved.relPath);
+      throw err;
+    }
+
+    if (moved.changed) {
+      await logAction(req, "file.move", "FileDocument", item.id, { from: item.relPath, to: moved.relPath });
+    }
+    if (body.assetId !== undefined && body.assetId !== item.assetId) {
+      await logAction(req, "file.reassign", "FileDocument", item.id, {
+        fileName: updated.fileName,
+        fromAssetId: item.assetId,
+        toAssetId: body.assetId,
+      });
+    }
+    if (category !== undefined && category !== item.category) {
+      await logAction(req, "file.recategorize", "FileDocument", item.id, { from: item.category, to: category });
     }
     return updated;
   });
@@ -163,12 +268,16 @@ export default async function fileRoutes(app: FastifyInstance) {
     return updated;
   });
 
-  app.get<{ Params: { id: string } }>("/api/files/:id/download", async (req, reply) => {
+  // `?inline=1` shows PDFs/images/text in place (File Review preview); every
+  // other type, and the default, downloads.
+  app.get<{ Params: { id: string }; Querystring: { inline?: string } }>("/api/files/:id/download", async (req, reply) => {
     const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send();
     const abs = path.join(config.filesRoot, item.relPath);
-    reply.header("Content-Type", mimeForExt(path.extname(item.relPath)));
-    reply.header("Content-Disposition", contentDisposition("attachment", item.fileName));
+    const mime = mimeForExt(path.extname(item.relPath));
+    const inline = req.query.inline === "1" && INLINE_SAFE_MIME.has(mime.toLowerCase());
+    reply.header("Content-Type", mime);
+    reply.header("Content-Disposition", contentDisposition(inline ? "inline" : "attachment", item.fileName));
     return reply.send(createReadStream(abs));
   });
 }

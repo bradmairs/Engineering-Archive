@@ -18,6 +18,7 @@ export default function Files() {
   const page = Number(params.get("page") ?? 1);
 
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
+  const { data: facets } = useQuery({ queryKey: ["file-facets"], queryFn: api.files.facets });
   const { data, isLoading } = useQuery({
     queryKey: ["files", { category, unassigned, q, page }],
     queryFn: () => api.files.list({ category, unassigned, q, page, pageSize: 50 }),
@@ -143,10 +144,11 @@ export default function Files() {
           className="rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"
         >
           <option value="">All categories</option>
-          <option value="drawing">Drawing</option>
-          <option value="document">Document</option>
-          <option value="spreadsheet">Spreadsheet</option>
-          <option value="other">Other</option>
+          {(facets?.categories ?? ["drawing", "document", "spreadsheet", "other"]).map((c) => (
+            <option key={c} value={c}>
+              {c.charAt(0).toUpperCase() + c.slice(1)}
+            </option>
+          ))}
         </select>
         <label className="flex items-center gap-1.5 text-sm">
           <input

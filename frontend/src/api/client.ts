@@ -187,9 +187,23 @@ export const api = {
       category?: string;
       q?: string;
       unassigned?: boolean;
+      needsReview?: boolean;
       page?: number;
       pageSize?: number;
     }) => request<Paginated<FileDocument>>(`/files${qs(params)}`),
+    facets: () => request<{ folders: string[]; categories: string[] }>("/files/facets"),
+    organize: (
+      id: string,
+      data: {
+        baseName?: string;
+        folder?: string;
+        category?: string;
+        assetId?: string | null;
+        description?: string | null;
+        needsReview?: boolean;
+      },
+    ) => request<FileDocument>(`/files/${id}/organize`, { method: "POST", body: JSON.stringify(data) }),
+    previewUrl: (id: string) => `${BASE}/files/${id}/download?inline=1`,
     update: (
       id: string,
       data: { assetId?: string | null; category?: string; description?: string; revisionLabel?: string | null },

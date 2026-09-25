@@ -165,6 +165,10 @@ model FileDocument {
   assetId String?
   asset   Asset?  @relation(fields: [assetId], references: [id])
 
+  // true until someone has gone through the File Review queue for this file
+  // (name/folder/type/asset confirmed). New scanned files start out true.
+  needsReview Boolean @default(true)
+
   // Drawing/document versioning: all revisions of the same document point at
   // the same root (the first one uploaded), so "every revision" is a single
   // flat lookup instead of walking a chain. The root's own revisionOfId is
@@ -184,6 +188,7 @@ model FileDocument {
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
+  @@index([needsReview])
 }
 
 model GeocodeCache {
