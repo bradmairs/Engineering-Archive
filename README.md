@@ -81,10 +81,12 @@ Beyond the one-at-a-time flow:
 - **Bulk apply** — tick files in the "Up next" list, then set a folder, type
   and/or asset for all of them at once (only the fields you fill in change;
   names stay per-file). Each file succeeds or fails on its own.
-- **Suggest with AI** — for PDFs and images (needs `AI_VISION_ENABLED`),
-  proposes a document title from the PDF's text, or from its first page for
-  scans, and drops it in the Name field for you to edit. It's never applied
-  automatically.
+- **Suggest with AI** (needs `AI_VISION_ENABLED`) — proposes a title and
+  drops it in the Name field for you to edit; it's never applied
+  automatically. It reads a PDF's text (or its first page, for scans), looks
+  at images, samples sheet names and cell text from Excel files (and body
+  text from Word/PowerPoint), and for any other type tidies up the current
+  filename.
 - **Delete file permanently** — removes the file from the files volume and
   the archive after a confirmation. Files have no trash, so this can't be
   undone.

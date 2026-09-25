@@ -41,6 +41,7 @@ export default function FileReview() {
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
   const { data: facets } = useQuery({ queryKey: ["file-facets"], queryFn: api.files.facets });
+  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: () => api.stats() });
 
   const [queue, setQueue] = useState<FileDocument[] | null>(null);
   const [initialCount, setInitialCount] = useState(0);
@@ -396,7 +397,7 @@ export default function FileReview() {
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <label className="text-xs font-medium text-slate-500">Name</label>
-                {(extLower === ".pdf" || PREVIEW_IMAGE.has(extLower)) && (
+                {stats?.aiEnabled && (
                   <button
                     type="button"
                     onClick={() => suggest.mutate()}

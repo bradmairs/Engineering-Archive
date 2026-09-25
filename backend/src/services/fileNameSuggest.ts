@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { unzipSync } from "fflate";
 import { config, PHOTO_EXTENSIONS } from "../config.js";
 import { askOllama } from "./aiAnalysis.js";
 
@@ -48,6 +49,65 @@ export function cleanSuggestedTitle(raw: string): string {
     .slice(0, 100);
 }
 
+const OFFICE_EXTENSIONS = new Set([".xlsx", ".xlsm", ".docx", ".docm", ".pptx"]);
+const MAX_OFFICE_BYTES = 50 * 1024 * 1024;
+
+function decodeXml(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function textRuns(xml: string, tag: string, limit: number): string {
+  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g");
+  const parts: string[] = [];
+  let total = 0;
+  for (let m = re.exec(xml); m && total < limit; m = re.exec(xml)) {
+    const t = decodeXml(m[1]).trim();
+    if (t) {
+      parts.push(t);
+      total += t.length + 1;
+    }
+  }
+  return parts.join(" ").slice(0, limit);
+}
+
+/**
+ * Pulls a short text sample out of an Office Open XML file (a zip of XML):
+ * sheet names + cell text for spreadsheets, body text for Word, slide text
+ * for PowerPoint. Returns null if it can't be read.
+ */
+export async function extractOfficeText(abs: string, ext: string): Promise<string | null> {
+  try {
+    const stat = await fs.stat(abs);
+    if (stat.size > MAX_OFFICE_BYTES) return null;
+    const wanted = (name: string) =>
+      ext === ".pptx"
+        ? /^ppt\/slides\/slide[1-3]\.xml$/.test(name)
+        : ext === ".docx" || ext === ".docm"
+          ? name === "word/document.xml"
+          : name === "xl/workbook.xml" || name === "xl/sharedStrings.xml";
+    const files = unzipSync(new Uint8Array(await fs.readFile(abs)), { filter: (f) => wanted(f.name) });
+    const dec = (name: string) => (files[name] ? new TextDecoder().decode(files[name]) : "");
+
+    if (ext === ".pptx") {
+      return Object.keys(files).sort().map((n) => textRuns(dec(n), "a:t", 800)).join(" ").trim() || null;
+    }
+    if (ext === ".docx" || ext === ".docm") {
+      return textRuns(dec("word/document.xml"), "w:t", 3000) || null;
+    }
+    const sheets = [...dec("xl/workbook.xml").matchAll(/<sheet\s[^>]*name="([^"]*)"/g)].map((m) => decodeXml(m[1]));
+    const cells = textRuns(dec("xl/sharedStrings.xml"), "t", 2500);
+    const out = [sheets.length ? `Sheet names: ${sheets.join(", ")}.` : "", cells ? `Cell text: ${cells}` : ""].join(" ").trim();
+    return out || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function suggestDocumentName(relPath: string): Promise<Suggestion> {
   if (!config.aiVisionEnabled || !config.ollamaVisionModel) {
     return { ok: false, status: 400, error: "AI analysis is turned off on this server" };
@@ -69,7 +129,18 @@ export async function suggestDocumentName(relPath: string): Promise<Suggestion> 
       if (image) reply = await askOllama(PROMPT, [image]);
     }
   } else {
-    return { ok: false, status: 422, error: `AI naming works for PDFs and images, not ${ext || "this file type"}` };
+    // Office files: sample their text. Anything else (or unreadable): tidy the filename.
+    const sample = OFFICE_EXTENSIONS.has(ext) ? await extractOfficeText(abs, ext) : null;
+    const fileName = path.basename(relPath, ext);
+    reply = await askOllama(
+      sample
+        ? `${PROMPT}\n\nThe current filename is usually already meaningful: keep its main subject and any reference ` +
+            `numbers, and use the contents only to add missing detail or fix an unclear name.\n` +
+            `Current filename: ${fileName}\nFile contents (sample):\n${sample}`
+        : `Tidy this filename into a clean Title Case title of at most 8 words, no extension, no quotes. Keep its ` +
+            `meaning and any reference numbers; do NOT add words or details it doesn't contain. ` +
+            `Reply with only the title.\nFilename: ${fileName}`,
+    );
   }
 
   if (!reply) return { ok: false, status: 502, error: "The AI model didn't return a suggestion — try again" };
