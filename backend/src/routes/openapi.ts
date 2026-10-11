@@ -14,7 +14,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
     openapi: "3.0.3",
     info: {
       title: "Siris Engineering Archive",
-      version: "1.0.0",
+      version: "1.0.1",
       description: "Read-only status and lookup endpoints for the water engineering photo/file archive.",
     },
     servers: [{ url: config.publicBaseUrl }],
