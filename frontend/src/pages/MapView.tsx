@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LeafletEvent } from "leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
@@ -10,8 +11,9 @@ import { useEffect, useMemo } from "react";
 import { GeoJSON as GeoJsonLayer, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import { Link } from "react-router-dom";
-import type { Asset } from "../api/types";
+import type { Asset, MediaGeoItem } from "../api/types";
 import { api } from "../api/client";
+import { useAuth } from "../lib/AuthContext";
 import { formatDate } from "../lib/format";
 
 /** Best-effort GeoJSON parse for Asset.serviceAreaGeoJson — invalid/malformed text is just skipped, never thrown. */
@@ -74,6 +76,8 @@ function FitBounds({ positions }: { positions: [number, number][] }) {
 }
 
 export default function MapView() {
+  const { isAdmin } = useAuth();
+  const queryClient = useQueryClient();
   const { data: assets, isLoading: assetsLoading } = useQuery({
     queryKey: ["assets"],
     queryFn: () => api.assets.list(),
@@ -81,6 +85,28 @@ export default function MapView() {
   const { data: geoMedia, isLoading: mediaLoading } = useQuery({
     queryKey: ["media", "geo"],
     queryFn: () => api.media.geo(),
+  });
+
+  const movePin = useMutation({
+    mutationFn: ({ id, gpsLat, gpsLon }: { id: string; gpsLat: number; gpsLon: number }) =>
+      api.media.update(id, { gpsLat, gpsLon }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<{ items: MediaGeoItem[] } | undefined>(["media", "geo"], (prev) =>
+        prev
+          ? {
+              items: prev.items.map((m) =>
+                m.id === updated.id
+                  ? { ...m, gpsLat: updated.gpsLat!, gpsLon: updated.gpsLon!, locationName: updated.locationName }
+                  : m,
+              ),
+            }
+          : prev,
+      );
+    },
+    onError: () => {
+      window.alert("Couldn't move the pin — reloading its position.");
+      queryClient.invalidateQueries({ queryKey: ["media", "geo"] });
+    },
   });
 
   const locatedAssets = (assets ?? []).filter((a) => a.lat !== null && a.lon !== null);
@@ -149,7 +175,22 @@ export default function MapView() {
             ))}
             <MarkerClusterGroup chunkedLoading maxClusterRadius={50}>
               {locatedMedia.map((m) => (
-                <Marker key={m.id} position={[m.gpsLat, m.gpsLon]} icon={photoIcon}>
+                <Marker
+                  key={m.id}
+                  position={[m.gpsLat, m.gpsLon]}
+                  icon={photoIcon}
+                  draggable={isAdmin}
+                  eventHandlers={
+                    isAdmin
+                      ? {
+                          dragend: (e: LeafletEvent) => {
+                            const { lat, lng } = (e.target as L.Marker).getLatLng();
+                            movePin.mutate({ id: m.id, gpsLat: lat, gpsLon: lng });
+                          },
+                        }
+                      : undefined
+                  }
+                >
                   <Popup>
                     <div className="text-sm">
                       {m.kind === "PHOTO" && (
@@ -165,6 +206,7 @@ export default function MapView() {
                         {m.locationName ? ` · ${m.locationName}` : ""}
                       </div>
                       {m.asset && <div className="text-xs text-slate-500">{m.asset.name}</div>}
+                      {isAdmin && <div className="mt-1 text-[11px] text-slate-400">Drag the pin to correct its location.</div>}
                       <Link to={`/media/${m.id}`} className="text-xs text-brand-600 hover:underline">
                         View {m.kind === "PHOTO" ? "photo" : "video"} →
                       </Link>

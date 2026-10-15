@@ -81,8 +81,10 @@ async function describeImage(imagePath: string): Promise<string | null> {
           "In one short factual sentence (10-15 words), describe the equipment, structure, or " +
           "scene visible — e.g. \"underground valve chamber with blue gate valve\" or " +
           "\"concrete dam spillway with water flowing over it\". If it's not infrastructure-related " +
-          "(a map, a document, a selfie, etc.), describe what it actually is instead. Do not add " +
-          "commentary or preamble, just the description.",
+          "(a map, a document, a selfie, etc.), describe what it actually is instead. Describe only " +
+          "the generic equipment/scene — never a town, suburb, site, or asset name, even if one is " +
+          "visible on a sign or label in the image. Do not add commentary or preamble, just the " +
+          "description.",
       }),
     });
     if (!res.ok) return null;
@@ -108,16 +110,15 @@ export async function analyzeMediaItem(
   }
 
   const suggestedAssetId = currentAssetName ? null : matchAsset(description, candidates);
-  const resolvedAssetName =
-    currentAssetName ?? candidates.find((c) => c.id === suggestedAssetId)?.name ?? null;
-  const assetSlug = resolvedAssetName ? slugify(resolvedAssetName, 4, 30) : null;
   const descriptionSlug = slugify(description, 6, 50) || "photo";
   const when = capturedAt ?? new Date();
   const datePart = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
   const timePart = `${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}`;
-  // No "unsorted" placeholder when there's no asset match yet — the segment is
-  // simply omitted (see services/suggestedNames.ts for cleaning old ones).
-  const suggestedName = [datePart, timePart, assetSlug, descriptionSlug]
+  // Deliberately no asset name or place name in the suggested filename — an
+  // asset match (suggestedAssetId, used by the Review queue) is often wrong
+  // or just a guess, and a place/asset slug baked into the name itself is
+  // wrong far more often than it's helpful, and tedious to keep correcting.
+  const suggestedName = [datePart, timePart, descriptionSlug]
     .filter(Boolean)
     .join("_") + fileExt.toLowerCase();
 

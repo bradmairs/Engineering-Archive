@@ -90,8 +90,16 @@ export const api = {
       pageSize?: number;
     }) => request<Paginated<MediaItem>>(`/media${qs(params)}`),
     get: (id: string) => request<MediaItem>(`/media/${id}`),
-    update: (id: string, data: { assetId?: string | null; needsReview?: boolean; tagNames?: string[] }) =>
-      request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    update: (
+      id: string,
+      data: {
+        assetId?: string | null;
+        needsReview?: boolean;
+        tagNames?: string[];
+        gpsLat?: number;
+        gpsLon?: number;
+      },
+    ) => request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
     originalUrl: (id: string) => `${BASE}/media/${id}/original`,
     duplicates: () => request<DuplicatesResponse>("/media/duplicates"),

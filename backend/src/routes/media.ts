@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { reverseGeocode } from "../services/geocode.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -202,44 +203,73 @@ export default async function mediaRoutes(app: FastifyInstance) {
     return item;
   });
 
-  app.patch<{ Params: { id: string }; Body: { assetId?: string | null; needsReview?: boolean; tagNames?: string[] } }>(
-    "/api/media/:id",
-    async (req, reply) => {
-      const { assetId, needsReview, tagNames } = req.body;
-      const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
-      if (!item) return reply.code(404).send({ error: "not found" });
+  app.patch<{
+    Params: { id: string };
+    Body: {
+      assetId?: string | null;
+      needsReview?: boolean;
+      tagNames?: string[];
+      gpsLat?: number;
+      gpsLon?: number;
+    };
+  }>("/api/media/:id", async (req, reply) => {
+    const { assetId, needsReview, tagNames, gpsLat, gpsLon } = req.body;
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
 
-      await prisma.mediaItem.update({
-        where: { id: req.params.id },
-        data: {
-          ...(assetId !== undefined ? { assetId } : {}),
-          ...(needsReview !== undefined ? { needsReview } : {}),
-        },
+    const movingPin = gpsLat !== undefined && gpsLon !== undefined;
+    if (
+      movingPin &&
+      (!Number.isFinite(gpsLat) || !Number.isFinite(gpsLon) || Math.abs(gpsLat) > 90 || Math.abs(gpsLon) > 180)
+    ) {
+      return reply.code(400).send({ error: "gpsLat/gpsLon must be valid coordinates" });
+    }
+
+    // Best-effort: re-resolve the location name/address for the new spot,
+    // same as a fresh import would — never block the move on this.
+    const geo = movingPin ? await reverseGeocode(gpsLat, gpsLon).catch(() => null) : null;
+
+    await prisma.mediaItem.update({
+      where: { id: req.params.id },
+      data: {
+        ...(assetId !== undefined ? { assetId } : {}),
+        ...(needsReview !== undefined ? { needsReview } : {}),
+        ...(movingPin
+          ? { gpsLat, gpsLon, locationName: geo?.locationName ?? null, address: geo?.address ?? null }
+          : {}),
+      },
+    });
+
+    if (assetId !== undefined && assetId !== item.assetId) {
+      await logAction(req, "media.reassign", "MediaItem", item.id, {
+        fileName: item.fileName,
+        fromAssetId: item.assetId,
+        toAssetId: assetId,
       });
+    }
 
-      if (assetId !== undefined && assetId !== item.assetId) {
-        await logAction(req, "media.reassign", "MediaItem", item.id, {
-          fileName: item.fileName,
-          fromAssetId: item.assetId,
-          toAssetId: assetId,
-        });
-      }
-
-      if (tagNames) {
-        await prisma.mediaTag.deleteMany({ where: { mediaItemId: req.params.id } });
-        for (const name of tagNames) {
-          const tag = await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
-          await prisma.mediaTag.create({ data: { mediaItemId: req.params.id, tagId: tag.id } });
-        }
-        await logAction(req, "media.retag", "MediaItem", item.id, { fileName: item.fileName, tagNames });
-      }
-
-      return prisma.mediaItem.findUnique({
-        where: { id: req.params.id },
-        include: MEDIA_DETAIL_INCLUDE,
+    if (movingPin) {
+      await logAction(req, "media.relocate", "MediaItem", item.id, {
+        fileName: item.fileName,
+        from: item.gpsLat !== null && item.gpsLon !== null ? { lat: item.gpsLat, lon: item.gpsLon } : null,
+        to: { lat: gpsLat, lon: gpsLon },
       });
-    },
-  );
+    }
+
+    if (tagNames) {
+      await prisma.mediaTag.deleteMany({ where: { mediaItemId: req.params.id } });
+      for (const name of tagNames) {
+        const tag = await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
+        await prisma.mediaTag.create({ data: { mediaItemId: req.params.id, tagId: tag.id } });
+      }
+      await logAction(req, "media.retag", "MediaItem", item.id, { fileName: item.fileName, tagNames });
+    }
+
+    return prisma.mediaItem.findUnique({
+      where: { id: req.params.id },
+      include: MEDIA_DETAIL_INCLUDE,
+    });
+  });
 
   /** Reassigns a batch of items to one asset (or unassigns them) in one call, from Gallery/Search multi-select. */
   app.post<{ Body: { ids?: string[]; assetId?: string | null } }>("/api/media/bulk-assign", async (req, reply) => {
