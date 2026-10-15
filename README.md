@@ -421,12 +421,13 @@ they're scanned in:
   videos this is based on the same representative frame already extracted
   for the thumbnail, so it's only ever a snapshot of one moment, not the
   whole clip.
-- A standardized filename suggestion:
-  `YYYY-MM-DD_HHmmss_<asset>_<short-description>.jpg` (the asset segment is
-  omitted when nothing's matched yet — the item still needs review either way).
+- A standardized filename suggestion: `YYYY-MM-DD_HHmmss_<short-description>.jpg`.
+  Deliberately never includes an asset or place name — the asset match
+  below is often a guess, and a wrong site/suburb name baked into the
+  filename itself is tedious to keep correcting by hand.
 - For items the GPS/folder matcher couldn't place, a best-guess existing
   asset match based on keyword overlap between the description and asset
-  names.
+  names — shown separately, as a suggested tag, not folded into the name.
 
 None of this is applied automatically — the description and suggestions
 show up on the item's detail page (and in the Review queue) for you to
@@ -658,6 +659,15 @@ site visit happens — there's no separate inspection log, just a running
 next-due date computed from the interval and the last time it was marked.
 Leave the interval unset for assets that don't need scheduled inspections;
 they simply don't show up in the widget.
+
+## Correcting a photo's location on the map
+
+A geotagged photo/video's pin on the Map page is draggable (admin-only) —
+drop it in the right spot and its stored GPS coordinates update to match,
+along with a fresh reverse-geocoded location name, exactly as if that had
+been the original GPS fix. Handy for a device with an inaccurate GPS, or a
+photo whose location was never quite right. This only moves the one pin
+you drag; nothing else about the item changes.
 
 ## Map service areas
 
