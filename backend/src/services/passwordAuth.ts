@@ -30,12 +30,12 @@ export function hashSessionToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
 }
 
-export function sessionCookieOptions(expiresAt: Date) {
+export function sessionCookieOptions(expiresAt: Date, request: FastifyRequest) {
   return {
     path: "/",
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: config.cookieSecure,
+    secure: config.cookieSecure === "auto" ? request.protocol === "https" : config.cookieSecure,
     expires: expiresAt,
   };
 }

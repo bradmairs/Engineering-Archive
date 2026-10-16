@@ -62,7 +62,7 @@ export default async function authRoutes(app: FastifyInstance) {
       });
 
       await logLoginAttempt(true, username, req.ip, user.id);
-      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt));
+      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt, req));
       return { username: user.username, role: user.role };
     },
   );

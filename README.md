@@ -331,9 +331,12 @@ Every login has one of two roles:
 
 A session lasts `SESSION_TTL_DAYS` (30 by default) and is stored as an
 `httpOnly` cookie, so it isn't reachable from page scripts. Set
-`COOKIE_SECURE=true` only if you put this behind HTTPS — over plain HTTP
-(the common case for a LAN-only deployment) it must stay `false` or browsers
-will refuse to send the cookie at all.
+`COOKIE_SECURE=true` only if *everything* is served over HTTPS — over plain
+HTTP (the common case for a LAN-only deployment) a `Secure` cookie is silently
+discarded, so login "succeeds" and then bounces straight back to the login
+page. If you reach the app both ways (an HTTPS domain *and* `http://<lan-ip>`),
+use `COOKIE_SECURE=auto`: the cookie is marked `Secure` only on requests that
+arrived over HTTPS (per your proxy's `X-Forwarded-Proto`).
 
 The external integrations (SirisAI, the APD project-management app) are
 unaffected — they authenticate with their own API key (see
@@ -742,7 +745,7 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 | `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
-| `COOKIE_SECURE`               | `false`                      | Set `true` only if served over HTTPS                     |
+| `COOKIE_SECURE`               | `false`                      | `true` only if always HTTPS; `auto` if both HTTPS and plain-HTTP LAN access |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
 | `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |
 | `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` | `480` / `78`        | Generated thumbnail size/JPEG quality — see [Thumbnail/video quality & rotation](#thumbnailvideo-quality--rotation) |

@@ -59,9 +59,14 @@ export const config = {
   adminUsername: process.env.ADMIN_USERNAME ?? "",
   adminPassword: process.env.ADMIN_PASSWORD ?? "",
   sessionTtlDays: Number(process.env.SESSION_TTL_DAYS ?? 30),
-  // Only mark the session cookie Secure when actually served over HTTPS —
-  // this app is commonly self-hosted on a plain-HTTP LAN.
-  cookieSecure: bool(process.env.COOKIE_SECURE, false),
+  // Whether the session cookie is marked Secure. "true"/"false" are fixed;
+  // "auto" marks it Secure only for requests that arrived over HTTPS (per
+  // X-Forwarded-Proto from your reverse proxy), so one deployment can serve
+  // both an HTTPS domain and plain-HTTP LAN access — a Secure cookie set over
+  // HTTP is silently discarded by browsers, which looks like a login loop.
+  cookieSecure: ((v) => (v === "auto" ? "auto" : bool(v, false)))(process.env.COOKIE_SECURE?.toLowerCase()) as
+    | boolean
+    | "auto",
 
   // Broad per-IP ceiling across the whole API — mainly a backstop against
   // scripted abuse, generous enough not to bother normal browsing.
