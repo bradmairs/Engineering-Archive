@@ -266,7 +266,7 @@ export default function FileReview() {
           <button
             onClick={startOver}
             disabled={isFetching}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Check for more
           </button>
@@ -274,7 +274,7 @@ export default function FileReview() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="min-w-0 space-y-4">
-            <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+            <div className="glass overflow-hidden rounded-lg">
               {PREVIEW_IMAGE.has(extLower) ? (
                 <img src={api.files.previewUrl(current.id)} alt={current.fileName} className="mx-auto max-h-[70vh] bg-white" />
               ) : PREVIEW_FRAME.has(extLower) ? (
@@ -301,7 +301,7 @@ export default function FileReview() {
                   {selected.size === queue.length ? "Clear selection" : "Select all"}
                 </button>
               </div>
-              <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+              <ul className="glass max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg text-sm dark:divide-slate-800">
                 {queue.map((f, i) => (
                   <li
                     key={f.id}
@@ -328,7 +328,7 @@ export default function FileReview() {
             </div>
 
             {(selected.size > 0 || bulkMessage) && (
-              <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+              <div className="glass rounded-lg p-3">
                 {selected.size > 0 && (
                   <>
                     <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -369,7 +369,7 @@ export default function FileReview() {
                         bulk.mutate();
                       }}
                       disabled={!canBulk || bulk.isPending}
-                      className="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                      className="mt-2 rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
                     >
                       {bulk.isPending ? "Applying…" : `Apply to ${selected.size} & mark reviewed`}
                     </button>
@@ -520,14 +520,14 @@ export default function FileReview() {
                       type="button"
                       onClick={() => createAsset.mutate()}
                       disabled={createAsset.isPending || !newAssetName.trim()}
-                      className="flex-1 rounded-md bg-brand-600 px-2 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                      className="flex-1 rounded-full bg-brand-600 px-2 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
                     >
                       Create &amp; assign
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowNewAsset(false)}
-                      className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                      className="rounded-full border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                     >
                       Cancel
                     </button>
@@ -562,7 +562,7 @@ export default function FileReview() {
               <button
                 type="submit"
                 disabled={apply.isPending || !baseName.trim() || !category.trim()}
-                className="flex-1 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="flex-1 rounded-full bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
               >
                 {apply.isPending ? "Saving…" : moving ? "Apply & next" : "Confirm"} <span className="opacity-70">(Enter)</span>
               </button>
@@ -570,7 +570,7 @@ export default function FileReview() {
                 type="button"
                 onClick={skip}
                 disabled={queue.length < 2}
-                className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="flex-1 rounded-full border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 Skip <span className="opacity-70">(→)</span>
               </button>

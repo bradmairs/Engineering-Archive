@@ -44,7 +44,7 @@ export default function Share() {
             href={api.publicShare.reportDownloadUrl(token!)}
             target="_blank"
             rel="noreferrer"
-            className="mt-6 inline-block rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className="mt-6 inline-block rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 shadow-glow"
           >
             Download PDF
           </a>
@@ -67,7 +67,7 @@ export default function Share() {
                     href={api.publicShare.mediaOriginalUrl(token!, m.id)}
                     target="_blank"
                     rel="noreferrer"
-                    className="block overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                    className="glass block overflow-hidden rounded-lg"
                   >
                     <div className="aspect-square bg-slate-100 dark:bg-slate-800">
                       {m.hasThumbnail ? (
@@ -93,7 +93,7 @@ export default function Share() {
           {data.files.length > 0 && (
             <section className="mt-6">
               <h2 className="mb-3 text-sm font-semibold text-slate-500">Files ({data.files.length})</h2>
-              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              <ul className="glass divide-y divide-slate-100 rounded-lg dark:divide-slate-800">
                 {data.files.map((f) => (
                   <li key={f.id} className="flex items-center justify-between px-3 py-2 text-sm">
                     <a

@@ -41,7 +41,7 @@ export default function Standards() {
         {isAdmin && (
           <Link
             to="/standards/new"
-            className="shrink-0 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+            className="shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 shadow-glow"
           >
             + New standard
           </Link>
@@ -167,7 +167,7 @@ function StandardsGrid({
             <Link
               key={p.id}
               to={`/standards/${p.id}`}
-              className="flex flex-col rounded-lg border border-slate-200 p-4 hover:border-brand-500 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-900"
+              className="glass flex flex-col rounded-lg p-4 hover:border-brand-500 hover:bg-slate-50 dark:hover:bg-slate-900"
             >
               <div className="mb-1 flex flex-wrap items-center gap-1.5">
                 {p.category && <Badge tone="brand">{p.category}</Badge>}
@@ -218,7 +218,7 @@ function DocumentsList({ docs, loading, q }: { docs: StandardsLibraryDocument[];
       {filtered.map((d) => (
         <li
           key={d.id}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 dark:border-slate-800"
+          className="glass flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3"
         >
           <div className="min-w-0">
             <Link

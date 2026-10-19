@@ -138,7 +138,7 @@ export default function StandardsView() {
         {isAdmin && (
           <Link
             to={`/standards/${profile.id}/edit`}
-            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Edit
           </Link>
@@ -208,7 +208,7 @@ export default function StandardsView() {
             </ul>
 
             {openDoc && (
-              <div className="min-w-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+              <div className="glass min-w-0 overflow-hidden rounded-lg">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
                   <span className="min-w-0 truncate font-medium">{openDoc.filename}</span>
                   <span className="flex shrink-0 gap-3">
@@ -297,7 +297,7 @@ export default function StandardsView() {
         ) : !rules.length ? (
           <p className="text-sm text-slate-500">No rules match.</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="glass overflow-x-auto rounded-lg">
             <table className="w-full min-w-[680px] text-sm">
               <thead className="bg-slate-100 text-left text-xs text-slate-500 dark:bg-slate-900">
                 <tr>

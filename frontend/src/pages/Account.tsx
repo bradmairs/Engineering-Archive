@@ -57,7 +57,7 @@ export default function Account() {
     <div className="max-w-xl space-y-6">
       <h1 className="text-xl font-semibold">Account</h1>
 
-      <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <div className="glass rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Change password</h2>
         <form onSubmit={submit} className="space-y-2">
           {formError && (
@@ -106,14 +106,14 @@ export default function Account() {
           <button
             type="submit"
             disabled={changePassword.isPending}
-            className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
           >
             {changePassword.isPending ? "Changing…" : "Change password"}
           </button>
         </form>
       </div>
 
-      <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <div className="glass rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Active sessions</h2>
         <ul className="space-y-2">
           {sessions?.map((s) => (

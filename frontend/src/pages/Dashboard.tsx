@@ -6,7 +6,7 @@ import { formatBytes, formatDate } from "../lib/format";
 
 function StatCard({ label, value, to }: { label: string; value: number | string; to?: string }) {
   const inner = (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow dark:border-slate-800 dark:bg-slate-900">
+    <div className="glass rounded-lg p-4 transition hover:shadow">
       <div className="text-2xl font-semibold">{value}</div>
       <div className="text-sm text-slate-500">{label}</div>
     </div>
@@ -94,7 +94,7 @@ export default function Dashboard() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {storage && (
-          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="glass rounded-lg p-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-500">Storage</h2>
             <div className="mb-3 flex gap-6 text-sm">
               <div>
@@ -129,7 +129,7 @@ export default function Dashboard() {
         )}
 
         {!!inspectionsDue?.length && (
-          <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="glass rounded-lg p-4">
             <h2 className="mb-3 text-sm font-semibold text-slate-500">
               Inspections due
               {inspectionsDue.some((a) => a.overdue) && (
@@ -157,7 +157,7 @@ export default function Dashboard() {
 
       <div>
         <h2 className="mb-2 text-sm font-semibold text-slate-500">Recent scans</h2>
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="glass overflow-x-auto rounded-lg">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
               <tr>

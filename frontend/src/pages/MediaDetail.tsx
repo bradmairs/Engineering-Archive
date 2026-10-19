@@ -193,7 +193,7 @@ export default function MediaDetail() {
                 <button
                   type="submit"
                   disabled={rename.isPending || !customName.trim()}
-                  className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
                 >
                   Rename
                 </button>

@@ -65,7 +65,7 @@ export default function AuditLog() {
         <p className="text-slate-500">No activity recorded yet.</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="glass overflow-x-auto rounded-lg">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>

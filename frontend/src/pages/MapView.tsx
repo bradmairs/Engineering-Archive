@@ -138,7 +138,7 @@ export default function MapView() {
           here.
         </p>
       ) : (
-        <div className="h-[70vh] overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="glass h-[70vh] overflow-hidden rounded-lg">
           <MapContainer center={positions[0]} zoom={13} style={{ height: "100%", width: "100%" }}>
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

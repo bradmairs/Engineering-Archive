@@ -234,7 +234,7 @@ export default function Assets() {
             )}
           </div>
         )}
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="glass overflow-x-auto rounded-lg">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
               <tr>
@@ -270,7 +270,7 @@ export default function Assets() {
 
       {isAdmin && (
       <div className="space-y-6">
-        <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <div className="glass rounded-lg p-4">
           <h2 className="mb-3 text-sm font-semibold">Add asset</h2>
           <form
             onSubmit={(e) => {
@@ -333,7 +333,7 @@ export default function Assets() {
             <button
               type="submit"
               disabled={createAsset.isPending}
-              className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
             >
               Create asset
             </button>
@@ -349,14 +349,14 @@ export default function Assets() {
           <button
             onClick={() => seedTypes.mutate()}
             disabled={seedTypes.isPending}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Add water engineering asset types
           </button>
         </div>
 
         {!!assetTypes?.length && (
-          <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <div className="glass rounded-lg p-4">
             <h2 className="mb-3 text-sm font-semibold">Manage types</h2>
             <ul className="space-y-1">
               {assetTypes.map((t) => (

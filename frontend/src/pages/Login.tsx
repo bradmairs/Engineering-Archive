@@ -27,10 +27,10 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+    <div className="flex min-h-screen items-center justify-center px-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="glass w-full max-w-sm space-y-4 rounded-lg p-6"
       >
         <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</h1>
 
@@ -67,7 +67,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+          className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
         >
           {pending ? "Signing in…" : "Sign in"}
         </button>
