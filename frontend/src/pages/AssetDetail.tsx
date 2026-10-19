@@ -145,7 +145,7 @@ export default function AssetDetail() {
           {((media?.total ?? 0) > 0 || (files?.total ?? 0) > 0) && (
             <a
               href={api.assets.exportUrl(asset.id)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               Download all as zip
             </a>
@@ -165,7 +165,7 @@ export default function AssetDetail() {
         </div>
       </div>
 
-      <section className="mb-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <section className="glass mb-8 rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Site visit report</h2>
         {isAdmin && (
           <>
@@ -204,7 +204,7 @@ export default function AssetDetail() {
               <button
                 onClick={() => createReport.mutate()}
                 disabled={createReport.isPending}
-                className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
               >
                 {createReport.isPending ? "Generating…" : "Generate PDF"}
               </button>
@@ -267,7 +267,7 @@ export default function AssetDetail() {
       <section>
         <h2 className="mb-3 text-sm font-semibold text-slate-500">Files ({files?.total ?? 0})</h2>
         {files?.items.length ? (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="glass overflow-x-auto rounded-lg">
             <table className="w-full min-w-[480px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>
@@ -296,7 +296,7 @@ export default function AssetDetail() {
         )}
       </section>
 
-      <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <section className="glass mt-8 rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Maintenance</h2>
         {asset.inspectionIntervalDays ? (
           <p className="mb-3 text-sm">
@@ -326,7 +326,7 @@ export default function AssetDetail() {
             <button
               onClick={() => saveMaintenance.mutate()}
               disabled={saveMaintenance.isPending}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               Save
             </button>
@@ -334,7 +334,7 @@ export default function AssetDetail() {
               <button
                 onClick={() => markInspected.mutate()}
                 disabled={markInspected.isPending}
-                className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
               >
                 Mark inspected today
               </button>
@@ -344,7 +344,7 @@ export default function AssetDetail() {
       </section>
 
       {isAdmin && (
-        <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <section className="glass mt-8 rounded-lg p-4">
           <h2 className="mb-3 text-sm font-semibold">Service area</h2>
           <p className="mb-3 text-xs text-slate-500">
             Optional coverage/service-area polygon, as raw GeoJSON (a Feature or Geometry object) — shown as an
@@ -360,7 +360,7 @@ export default function AssetDetail() {
           <button
             onClick={() => saveServiceArea.mutate()}
             disabled={saveServiceArea.isPending}
-            className="mt-2 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="mt-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Save
           </button>
@@ -368,7 +368,7 @@ export default function AssetDetail() {
       )}
 
       {isAdmin && (
-        <section className="mt-8 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <section className="glass mt-8 rounded-lg p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold">Share links</h2>
             <button

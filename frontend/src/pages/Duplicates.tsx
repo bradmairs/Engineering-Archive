@@ -53,7 +53,7 @@ export default function Duplicates() {
             {data.groups.map((group) => (
               <div
                 key={group.checksum}
-                className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                className="glass rounded-lg p-3"
               >
                 <div className="mb-2 text-xs text-slate-500">
                   {group.count} copies · checksum {group.checksum.slice(0, 12)}…
@@ -62,7 +62,7 @@ export default function Duplicates() {
                   {group.items.map((item, i) => (
                     <div
                       key={item.id}
-                      className="group block overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                      className="glass group block overflow-hidden rounded-lg"
                     >
                       <Link to={`/media/${item.id}`}>
                         <div className="relative aspect-square bg-slate-100 dark:bg-slate-800">

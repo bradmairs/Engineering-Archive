@@ -5,18 +5,38 @@ export default {
   theme: {
     extend: {
       colors: {
+        // SirisOS's "Liquid Glass" ice-blue accent (see sirisos/apps/web/src/glass/glass.css) —
+        // 400/600 are its dark-mode --accent/--accent-strong, 700/800 its light-mode equivalents,
+        // so this app's primary color is the literal same hex as the rest of the Siris family.
         brand: {
-          50: "#eef7ff",
-          100: "#d9edff",
-          200: "#bce0ff",
-          300: "#8ecdff",
-          400: "#59b0ff",
-          500: "#3390fc",
-          600: "#1c71f0",
-          700: "#175bdc",
-          800: "#1a4bb2",
-          900: "#1a428c",
+          50: "#eafbff",
+          100: "#d2f4ff",
+          200: "#a6e9ff",
+          300: "#79deff",
+          400: "#5fd3ff",
+          500: "#38c0ee",
+          600: "#26a9e0",
+          700: "#0a84c6",
+          800: "#0670a8",
+          900: "#065083",
         },
+      },
+      fontFamily: {
+        // Same stack as SirisOS: native SF Pro on Apple devices, Inter everywhere else.
+        sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "SF Pro Display",
+          "SF Pro Text",
+          "Inter",
+          "Segoe UI",
+          "Roboto",
+          "system-ui",
+          "sans-serif",
+        ],
+      },
+      boxShadow: {
+        glow: "0 0 18px rgba(95, 211, 255, 0.35)",
       },
     },
   },

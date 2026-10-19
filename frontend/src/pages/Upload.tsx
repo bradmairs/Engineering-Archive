@@ -73,7 +73,7 @@ export default function Upload() {
         "Mobile Uploads" — assign an asset now, or leave it and sort them later in Review.
       </p>
 
-      <div className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <div className="glass space-y-4 rounded-lg p-4">
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-500">Photo or video</label>
           <input
@@ -128,7 +128,7 @@ export default function Upload() {
               onClick={useMyLocation}
               disabled={locating}
               type="button"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               {locating ? "Getting location…" : "Attach my current location"}
             </button>
@@ -139,7 +139,7 @@ export default function Upload() {
         <button
           onClick={() => uploadAll.mutate()}
           disabled={!queue.length || uploadAll.isPending}
-          className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+          className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
         >
           {uploadAll.isPending
             ? `Uploading… (${uploadedCount}/${queue.length})`

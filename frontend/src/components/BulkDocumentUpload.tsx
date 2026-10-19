@@ -154,7 +154,7 @@ export default function BulkDocumentUpload({
                 </div>
                 {e.status === "uploading" && (
                   <div className="mt-1 h-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-800">
-                    <div className="h-full bg-brand-600" style={{ width: `${e.progress * 100}%` }} />
+                    <div className="h-full bg-brand-600 shadow-glow" style={{ width: `${e.progress * 100}%` }} />
                   </div>
                 )}
                 {e.error && <p className="mt-0.5 text-[11px] text-slate-500">{e.error}</p>}

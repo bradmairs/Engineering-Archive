@@ -38,7 +38,7 @@ export default function Integrations() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-4">
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="glass overflow-x-auto rounded-lg">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>
@@ -156,7 +156,7 @@ export default function Integrations() {
           </div>
         </div>
 
-        <div className="h-fit rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <div className="glass h-fit rounded-lg p-4">
           <h2 className="mb-3 text-sm font-semibold">Create API key</h2>
           <form
             onSubmit={(e) => {
@@ -193,7 +193,7 @@ export default function Integrations() {
             <button
               type="submit"
               disabled={create.isPending || (!scopes.read && !scopes.write)}
-              className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
             >
               Create key
             </button>

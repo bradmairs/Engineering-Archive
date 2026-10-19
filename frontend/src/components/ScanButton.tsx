@@ -23,7 +23,7 @@ export default function ScanButton({ target, label }: { target: "MEDIA" | "FILES
       <button
         onClick={() => mutation.mutate()}
         disabled={mutation.isPending}
-        className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+        className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
       >
         {label}
       </button>

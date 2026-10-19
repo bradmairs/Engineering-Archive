@@ -50,7 +50,7 @@ export default function Search() {
               <h2 className="mb-3 text-sm font-semibold text-slate-500">
                 Assets ({data!.assets.length})
               </h2>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <div className="glass overflow-x-auto rounded-lg">
                 <table className="w-full min-w-[480px] text-sm">
                   <tbody>
                     {data!.assets.map((a) => (
@@ -82,7 +82,7 @@ export default function Search() {
                       setSelectMode((v) => !v);
                       setSelected(new Set());
                     }}
-                    className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                    className="rounded-full border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                   >
                     {selectMode ? "Cancel select" : "Select"}
                   </button>
@@ -116,7 +116,7 @@ export default function Search() {
               <h2 className="mb-3 text-sm font-semibold text-slate-500">
                 Files ({data!.files.length})
               </h2>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <div className="glass overflow-x-auto rounded-lg">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                     <tr>

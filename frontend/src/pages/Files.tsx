@@ -201,7 +201,7 @@ export default function Files() {
         <p className="text-slate-500">No files found.</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="glass overflow-x-auto rounded-lg">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
                 <tr>

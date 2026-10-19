@@ -133,7 +133,7 @@ export default function StandardsDetail() {
         </p>
       )}
 
-      <section className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <section className="glass rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Metadata</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -227,7 +227,7 @@ export default function StandardsDetail() {
           <button
             onClick={submit}
             disabled={create.isPending || update.isPending}
-            className="mt-4 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="mt-4 rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
           >
             {isNew ? "Create standard" : "Save changes"}
           </button>
@@ -235,7 +235,7 @@ export default function StandardsDetail() {
       </section>
 
       {!isNew && (
-        <section className="mt-6 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+        <section className="glass mt-6 rounded-lg p-4">
           <h2 className="mb-3 text-sm font-semibold">Reference documents</h2>
           <p className="mb-3 text-xs text-slate-500">
             The source PDF/spec each rule above was taken from — kept here (not in Files) so they travel with the

@@ -169,7 +169,7 @@ export default function Review() {
           <button
             onClick={startOver}
             disabled={isFetching}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Check for more
           </button>
@@ -237,7 +237,7 @@ export default function Review() {
               <button
                 type="submit"
                 disabled={renameItem.isPending || !customName.trim()}
-                className="shrink-0 rounded-md border border-slate-300 px-2 py-1.5 text-xs hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="shrink-0 rounded-full border border-slate-300 px-2 py-1.5 text-xs hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 Rename
               </button>
@@ -308,14 +308,14 @@ export default function Review() {
                     <button
                       type="submit"
                       disabled={createAsset.isPending || !newAssetName.trim()}
-                      className="flex-1 rounded-md bg-brand-600 px-2 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                      className="flex-1 rounded-full bg-brand-600 px-2 py-1 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
                     >
                       Create &amp; assign
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowNewAsset(false)}
-                      className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                      className="rounded-full border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                     >
                       Cancel
                     </button>
@@ -328,13 +328,13 @@ export default function Review() {
               <button
                 onClick={() => confirm.mutate()}
                 disabled={confirm.isPending}
-                className="flex-1 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="flex-1 rounded-full bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
               >
                 Confirm <span className="opacity-70">(Enter)</span>
               </button>
               <button
                 onClick={skip}
-                className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="flex-1 rounded-full border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 Skip <span className="opacity-70">(→)</span>
               </button>

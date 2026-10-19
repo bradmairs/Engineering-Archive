@@ -696,6 +696,18 @@ width, so it correctly adapts to any phone, tablet, or resized desktop
 window, and the desktop experience above that breakpoint (~768px) is
 completely unchanged from before.
 
+## Theme
+
+The UI is styled to match [SirisOS](https://github.com/bradmairs/sirisos)'s
+"Liquid Glass" look — the same ice-blue accent color, the SF Pro/Inter font
+stack, and translucent, backdrop-blurred glass panels (nav bar, cards,
+tables) over a faint tinted wallpaper, in both light and dark mode (which
+follows the OS/browser setting, same as before). This is a visual-only
+change — no pages, routes, or layouts moved; every panel/button/input is
+the same component, just restyled. Buttons are pill-shaped with a soft
+glow on the primary accent color, mirroring SirisOS's own `.button`/
+`.glass--tint` treatment.
+
 ## Installable app (PWA)
 
 The web app is installable — on a phone, "Add to Home Screen" (iOS Safari)

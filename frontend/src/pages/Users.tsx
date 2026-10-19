@@ -53,7 +53,7 @@ export default function Users() {
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="min-w-0">
         <h1 className="mb-4 text-xl font-semibold">Users</h1>
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="glass overflow-x-auto rounded-lg">
           <table className="w-full min-w-[520px] text-sm">
             <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
               <tr>
@@ -115,7 +115,7 @@ export default function Users() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+      <div className="glass rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Add login</h2>
         <form onSubmit={submit} className="space-y-2">
           {error && (
@@ -149,7 +149,7 @@ export default function Users() {
           <button
             type="submit"
             disabled={createUser.isPending}
-            className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
           >
             Create login
           </button>

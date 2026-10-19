@@ -186,7 +186,7 @@ export default function Gallery() {
                 setSelectMode((v) => !v);
                 setSelected(new Set());
               }}
-              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="rounded-full border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               {selectMode ? "Cancel select" : "Select"}
             </button>
