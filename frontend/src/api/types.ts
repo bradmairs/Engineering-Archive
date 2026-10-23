@@ -6,6 +6,22 @@ export interface AuthUser {
   role: Role;
 }
 
+export interface TotpChallenge {
+  requiresTotp: true;
+  challengeToken: string;
+}
+
+export type LoginResult = AuthUser | TotpChallenge;
+
+export interface TotpSetup {
+  secret: string;
+  otpauthUrl: string;
+}
+
+export interface TotpStatus {
+  enabled: boolean;
+}
+
 export interface AuthSession {
   id: string;
   createdAt: string;

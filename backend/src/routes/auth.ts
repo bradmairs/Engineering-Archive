@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { logAction } from "../services/audit.js";
 import {
   SESSION_COOKIE,
   generateSessionToken,
@@ -10,6 +11,13 @@ import {
   sessionCookieOptions,
   verifyPassword,
 } from "../services/passwordAuth.js";
+import { generateSecret, otpauthUrl, verifyTotp } from "../services/totp.js";
+
+// How long a "password verified, waiting on the TOTP code" challenge from
+// POST /api/auth/login stays redeemable — generous enough to type a code
+// from an authenticator app, short enough that a stolen challengeToken
+// isn't useful for long.
+const TWO_FACTOR_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /**
  * Records a login attempt to the audit log. Separate from services/audit.ts's
@@ -18,13 +26,19 @@ import {
  * authenticated identity, and for a failed attempt it may not correspond to
  * a real account at all. Best-effort so a logging failure never blocks login.
  */
-async function logLoginAttempt(success: boolean, attemptedUsername: string, ip: string, userId: string | null) {
+async function logLoginAttempt(
+  success: boolean,
+  attemptedUsername: string,
+  ip: string,
+  userId: string | null,
+  action?: string,
+) {
   await prisma.auditLog
     .create({
       data: {
         userId,
         username: attemptedUsername,
-        action: success ? "auth.login-success" : "auth.login-failed",
+        action: action ?? (success ? "auth.login-success" : "auth.login-failed"),
         targetType: "User",
         targetId: userId,
         detail: JSON.stringify({ ip }),
@@ -55,6 +69,20 @@ export default async function authRoutes(app: FastifyInstance) {
         return;
       }
 
+      if (user.totpEnabled) {
+        // Password is correct, but a second factor is required — issue a
+        // short-lived challenge instead of a real session. Worth its own
+        // audit trail entry: a correct password without a matching TOTP
+        // code is exactly the signal that someone has the password alone.
+        const challengeToken = generateSessionToken();
+        const expiresAt = new Date(Date.now() + TWO_FACTOR_CHALLENGE_TTL_MS);
+        await prisma.twoFactorChallenge.create({
+          data: { userId: user.id, tokenHash: hashSessionToken(challengeToken), expiresAt },
+        });
+        await logLoginAttempt(true, username, req.ip, user.id, "auth.login-password-ok-2fa-pending");
+        return { requiresTotp: true, challengeToken };
+      }
+
       const token = generateSessionToken();
       const expiresAt = new Date(Date.now() + config.sessionTtlDays * 24 * 60 * 60 * 1000);
       await prisma.session.create({
@@ -64,6 +92,51 @@ export default async function authRoutes(app: FastifyInstance) {
       await logLoginAttempt(true, username, req.ip, user.id);
       reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt, req));
       return { username: user.username, role: user.role };
+    },
+  );
+
+  app.post<{ Body: { challengeToken?: string; code?: string } }>(
+    "/api/auth/login/verify-totp",
+    // Same tight limit as the password step — this is the only thing
+    // standing between a stolen password and a session, so it needs the
+    // same brute-force defense.
+    { config: { rateLimit: { max: config.loginRateLimitMax, timeWindow: config.loginRateLimitWindow } } },
+    async (req, reply) => {
+      const { challengeToken, code } = req.body ?? {};
+      if (!challengeToken || !code) {
+        reply.code(400).send({ error: "challengeToken and code required" });
+        return;
+      }
+
+      const challenge = await prisma.twoFactorChallenge.findUnique({
+        where: { tokenHash: hashSessionToken(challengeToken) },
+        include: { user: true },
+      });
+
+      if (!challenge || challenge.expiresAt < new Date()) {
+        reply.code(401).send({ error: "This sign-in attempt has expired — log in again" });
+        return;
+      }
+
+      if (!challenge.user.totpSecret || !verifyTotp(challenge.user.totpSecret, code)) {
+        await logLoginAttempt(false, challenge.user.username, req.ip, challenge.user.id, "auth.totp-failed");
+        reply.code(401).send({ error: "Invalid code" });
+        return;
+      }
+
+      // One-time use — delete the challenge whether or not the rest of this
+      // succeeds, so it can never be redeemed twice.
+      await prisma.twoFactorChallenge.delete({ where: { id: challenge.id } }).catch(() => undefined);
+
+      const token = generateSessionToken();
+      const expiresAt = new Date(Date.now() + config.sessionTtlDays * 24 * 60 * 60 * 1000);
+      await prisma.session.create({
+        data: { userId: challenge.user.id, tokenHash: hashSessionToken(token), expiresAt },
+      });
+
+      await logLoginAttempt(true, challenge.user.username, req.ip, challenge.user.id);
+      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt, req));
+      return { username: challenge.user.username, role: challenge.user.role };
     },
   );
 
@@ -166,6 +239,57 @@ export default async function authRoutes(app: FastifyInstance) {
         reply.clearCookie(SESSION_COOKIE, { path: "/" });
       }
 
+      reply.code(204).send();
+    },
+  );
+
+  app.get("/api/auth/2fa/status", { preHandler: requireAuth }, async (req) => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+    return { enabled: user.totpEnabled };
+  });
+
+  /** Starts (or restarts) 2FA setup: generates a new secret and returns it plus the otpauth:// URI for an authenticator app. Not enabled until /enable confirms a code generated from it. */
+  app.post("/api/auth/2fa/setup", { preHandler: requireAuth }, async (req) => {
+    const secret = generateSecret();
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { totpSecret: secret, totpEnabled: false },
+    });
+    return { secret, otpauthUrl: otpauthUrl(secret, user.username) };
+  });
+
+  app.post<{ Body: { code?: string } }>("/api/auth/2fa/enable", { preHandler: requireAuth }, async (req, reply) => {
+    const { code } = req.body ?? {};
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+
+    if (!user.totpSecret) {
+      reply.code(400).send({ error: "Start 2FA setup first" });
+      return;
+    }
+    if (!code || !verifyTotp(user.totpSecret, code)) {
+      reply.code(400).send({ error: "Invalid code" });
+      return;
+    }
+
+    await prisma.user.update({ where: { id: user.id }, data: { totpEnabled: true } });
+    await logAction(req, "auth.2fa-enable", "User", user.id, { username: user.username });
+    reply.code(204).send();
+  });
+
+  app.post<{ Body: { password?: string } }>(
+    "/api/auth/2fa/disable",
+    { preHandler: requireAuth },
+    async (req, reply) => {
+      const { password } = req.body ?? {};
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+
+      if (!password || !(await verifyPassword(password, user.passwordHash))) {
+        reply.code(401).send({ error: "Current password is incorrect" });
+        return;
+      }
+
+      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false } });
+      await logAction(req, "auth.2fa-disable", "User", user.id, { username: user.username });
       reply.code(204).send();
     },
   );

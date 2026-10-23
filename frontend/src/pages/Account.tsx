@@ -6,6 +6,7 @@ import { formatDateTime } from "../lib/format";
 export default function Account() {
   const queryClient = useQueryClient();
   const { data: sessions } = useQuery({ queryKey: ["auth", "sessions"], queryFn: api.auth.sessions.list });
+  const { data: totpStatus } = useQuery({ queryKey: ["auth", "2fa", "status"], queryFn: api.auth.totp.status });
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -40,6 +41,43 @@ export default function Account() {
     setFormError(null);
     changePassword.mutate();
   }
+
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [totpError, setTotpError] = useState<string | null>(null);
+  const [disablePassword, setDisablePassword] = useState("");
+  const [showDisableForm, setShowDisableForm] = useState(false);
+
+  const startTotpSetup = useMutation({
+    mutationFn: () => api.auth.totp.setup(),
+    onSuccess: (data) => {
+      setTotpSetup(data);
+      setTotpCode("");
+      setTotpError(null);
+    },
+  });
+
+  const confirmTotpSetup = useMutation({
+    mutationFn: () => api.auth.totp.enable(totpCode),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["auth", "2fa", "status"] });
+      setTotpSetup(null);
+      setTotpCode("");
+      setTotpError(null);
+    },
+    onError: () => setTotpError("That code didn't match — check your authenticator app and try again."),
+  });
+
+  const disableTotp = useMutation({
+    mutationFn: () => api.auth.totp.disable(disablePassword),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["auth", "2fa", "status"] });
+      setShowDisableForm(false);
+      setDisablePassword("");
+      setTotpError(null);
+    },
+    onError: () => setTotpError("Current password is incorrect."),
+  });
 
   const revokeSession = useMutation({
     mutationFn: (id: string) => api.auth.sessions.revoke(id),
@@ -111,6 +149,120 @@ export default function Account() {
             {changePassword.isPending ? "Changing…" : "Change password"}
           </button>
         </form>
+      </div>
+
+      <div className="glass rounded-lg p-4">
+        <h2 className="mb-3 text-sm font-semibold">Two-factor authentication</h2>
+
+        {totpError && (
+          <p className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
+            {totpError}
+          </p>
+        )}
+
+        {totpSetup ? (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Add this to your authenticator app (Google Authenticator, 1Password, Authy, etc.) — scan it as a QR
+              code if your app can read a link, or type the key in manually.
+            </p>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-500">Setup key</label>
+              <code className="block break-all rounded-md border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                {totpSetup.secret}
+              </code>
+            </div>
+            <a
+              href={totpSetup.otpauthUrl}
+              className="block break-all text-xs text-brand-600 hover:underline"
+            >
+              {totpSetup.otpauthUrl}
+            </a>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-500">
+                Enter the 6-digit code it shows to confirm
+              </label>
+              <input
+                required
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-center text-lg tracking-[0.4em] dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => confirmTotpSetup.mutate()}
+                disabled={confirmTotpSetup.isPending || totpCode.length !== 6}
+                className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
+              >
+                {confirmTotpSetup.isPending ? "Confirming…" : "Confirm"}
+              </button>
+              <button
+                onClick={() => {
+                  setTotpSetup(null);
+                  setTotpError(null);
+                }}
+                className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : totpStatus?.enabled ? (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Two-factor authentication is <span className="font-medium text-brand-600">on</span>. A code from your
+              authenticator app is required at every login.
+            </p>
+            {showDisableForm ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex-1">
+                  <label className="mb-1 block text-xs font-medium text-slate-500">Current password</label>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={disablePassword}
+                    onChange={(e) => setDisablePassword(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+                <button
+                  onClick={() => disableTotp.mutate()}
+                  disabled={disableTotp.isPending || !disablePassword}
+                  className="rounded-full border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
+                >
+                  {disableTotp.isPending ? "Disabling…" : "Confirm disable"}
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => {
+                  setShowDisableForm(true);
+                  setTotpError(null);
+                }}
+                className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Disable
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Two-factor authentication is off — a login only needs your password.
+            </p>
+            <button
+              onClick={() => startTotpSetup.mutate()}
+              disabled={startTotpSetup.isPending}
+              className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
+            >
+              {startTotpSetup.isPending ? "Starting…" : "Enable"}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="glass rounded-lg p-4">

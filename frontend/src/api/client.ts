@@ -10,6 +10,7 @@ import type {
   DuplicatesResponse,
   FileDocument,
   InspectionDue,
+  LoginResult,
   MediaGeoItem,
   MediaItem,
   Paginated,
@@ -27,6 +28,8 @@ import type {
   Stats,
   StorageStats,
   Tag,
+  TotpSetup,
+  TotpStatus,
   TrashResponse,
   UserAccount,
 } from "./types";
@@ -62,7 +65,12 @@ export const api = {
   auth: {
     me: () => request<AuthUser>("/auth/me"),
     login: (username: string, password: string) =>
-      request<AuthUser>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+      request<LoginResult>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+    verifyTotp: (challengeToken: string, code: string) =>
+      request<AuthUser>("/auth/login/verify-totp", {
+        method: "POST",
+        body: JSON.stringify({ challengeToken, code }),
+      }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
     changePassword: (currentPassword: string, newPassword: string) =>
       request<void>("/auth/change-password", {
@@ -72,6 +80,13 @@ export const api = {
     sessions: {
       list: () => request<AuthSession[]>("/auth/sessions"),
       revoke: (id: string) => request<void>(`/auth/sessions/${id}`, { method: "DELETE" }),
+    },
+    totp: {
+      status: () => request<TotpStatus>("/auth/2fa/status"),
+      setup: () => request<TotpSetup>("/auth/2fa/setup", { method: "POST" }),
+      enable: (code: string) => request<void>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+      disable: (password: string) =>
+        request<void>("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password }) }),
     },
   },
 

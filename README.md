@@ -322,7 +322,8 @@ Every login has one of two roles:
   it, delete or demote the last remaining admin, or delete the last
   remaining login — there's always at least one way in.
 - **Account** page — change your own password (this also signs out every
-  *other* session for your login) and see/revoke your active sessions.
+  *other* session for your login), turn on two-factor authentication (see
+  below), and see/revoke your active sessions.
 - **Audit log** (linked from the Users page, admin-only) — every
   reassignment, retag, rename, delete, user/asset/role change, and login
   attempt (successful or failed, with the source IP) is recorded with who
@@ -341,6 +342,24 @@ arrived over HTTPS (per your proxy's `X-Forwarded-Proto`).
 The external integrations (SirisAI, the APD project-management app) are
 unaffected — they authenticate with their own API key (see
 [Integrations](#integrations)), not this login.
+
+### Two-factor authentication
+
+Any login (admin or viewer) can turn on TOTP-based two-factor authentication
+from their own **Account** page — it's self-service, not something an admin
+sets up for someone else. Click "Enable", add the shown setup key to an
+authenticator app (Google Authenticator, 1Password, Authy, anything that
+speaks standard TOTP — RFC 6238, 30-second codes), then confirm with the
+6-digit code it shows. There's no QR code rendered; type the key in manually
+or follow the `otpauth://` link, which most authenticator apps also accept
+pasted directly.
+
+Once enabled, logging in is two steps: password first, then the current
+code from your authenticator app — no session is created until both are
+right. Turning it back off requires your current password. Losing access to
+your authenticator app with no fallback currently means asking an admin to
+reset your password won't help you back in on its own; this is a
+self-service feature with no recovery-code flow yet.
 
 ## Security
 
@@ -408,9 +427,13 @@ they're worth treating like any other secret link (a Google Docs share
 link, a Dropbox link): anyone who has the URL has access until it expires
 or is revoked.
 
+- **Two-factor authentication (TOTP)** — see [Two-factor
+  authentication](#two-factor-authentication) above. Optional and
+  self-service per login, not enforced account-wide.
+
 Not built in yet — see [Suggested features to build
-next](#suggested-features-to-build-next) for 2FA/passkeys and IP
-allowlisting if you want stronger guarantees than a password login.
+next](#suggested-features-to-build-next) for IP allowlisting if you want
+stronger guarantees than a password login.
 
 ## AI photo/video analysis (optional)
 
@@ -737,6 +760,19 @@ npm install
 npm run dev              # http://localhost:5173, proxies /api to :4000
 ```
 
+### Running the backend tests
+
+```bash
+cd backend
+npm test                # vitest run
+```
+
+Tests run against a disposable SQLite database under
+`backend/.vitest-data/` (migrated fresh each run, never your real data) and
+exercise the real Fastify app via in-process requests — no server actually
+binds a port. Coverage includes auth/sessions, two-factor authentication,
+media metadata edits, and the standards API.
+
 ## Configuration reference (backend)
 
 | Variable                    | Default                     | Purpose                                              |
@@ -770,8 +806,6 @@ npm run dev              # http://localhost:5173, proxies /api to :4000
 - **IP allowlisting** — restrict the API to a set of known source IPs/CIDR
   ranges, for an extra layer beyond login rate limiting if this is exposed
   to the internet.
-- **Two-factor auth / passkeys** — stronger login options than a password
-  alone, for archives exposed beyond a trusted LAN.
 - **Push/email notifications** — e.g. a daily digest of new items that need
   review, or an alert when a scan fails.
 
