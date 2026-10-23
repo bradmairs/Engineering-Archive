@@ -14,16 +14,22 @@ const CACHE_PATH = path.join(config.dataDir, "ocr-cache");
 // tesseract.js would otherwise fetch from jsdelivr on first use — pointing
 // langPath at it directly means OCR works with no outbound internet access
 // at all, consistent with this app's other offline-friendly fallbacks (see
-// geocode.ts). `gzip: true` matches the package's .gz files.
-const LANG_PATH = path.join(
-  path.dirname(fileURLToPath(import.meta.resolve("@tesseract.js-data/eng/package.json"))),
-  "4.0.0_best_int",
-);
+// geocode.ts). `gzip: true` matches the package's .gz files. Resolved lazily
+// (not at module load) so importing this file — e.g. because routes/files.ts
+// needs extractOcrText — never pays this cost when OCR_ENABLED is off.
+let langPath: string | undefined;
+function getLangPath(): string {
+  langPath ??= path.join(
+    path.dirname(fileURLToPath(import.meta.resolve("@tesseract.js-data/eng/package.json"))),
+    "4.0.0_best_int",
+  );
+  return langPath;
+}
 
 async function ocrImage(imagePath: string): Promise<string> {
   const {
     data: { text },
-  } = await Tesseract.recognize(imagePath, "eng", { cachePath: CACHE_PATH, langPath: LANG_PATH, gzip: true });
+  } = await Tesseract.recognize(imagePath, "eng", { cachePath: CACHE_PATH, langPath: getLangPath(), gzip: true });
   return text.trim();
 }
 

@@ -230,10 +230,34 @@ model User {
   role         String   @default("admin")
   createdAt    DateTime @default(now())
 
-  sessions Session[]
+  // TOTP two-factor auth (RFC 6238 — see services/totp.ts). totpSecret is
+  // set as soon as 2FA setup starts, but totpEnabled only flips to true
+  // once the user has proven they can generate a valid code with it —
+  // otherwise a setup that's never completed would lock them out.
+  totpSecret  String?
+  totpEnabled Boolean @default(false)
+
+  sessions           Session[]
+  twoFactorChallenges TwoFactorChallenge[]
 }
 
 model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+}
+
+// A short-lived "password verified, waiting on the TOTP code" ticket — issued
+// by POST /api/auth/login in place of a real session when the account has
+// 2FA enabled, exchanged for an actual Session by POST
+// /api/auth/login/verify-totp. Never reused and expires in a few minutes,
+// same shape/intent as Session's own tokenHash pattern.
+model TwoFactorChallenge {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
