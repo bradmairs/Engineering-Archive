@@ -18,7 +18,23 @@ const CATEGORY_BY_EXT: Record<string, string> = {
   ".xls": "spreadsheet",
   ".xlsx": "spreadsheet",
   ".csv": "spreadsheet",
+  ".xlsm": "spreadsheet",
 };
+
+/**
+ * Image formats treated as scanned documents when they live in the files
+ * volume (e.g. a scanned drawing saved as TIFF/PNG). They're catalogued as
+ * files of type "scan" and OCR'd like PDFs. Only applies when the files and
+ * media volumes are separate folders — otherwise the media scanner owns them.
+ */
+const SCAN_IMAGE_EXTENSIONS = new Set([".png", ".tif", ".tiff", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"]);
+
+function filesVolumeIsSeparate(): boolean {
+  const files = path.resolve(config.filesRoot);
+  const media = path.resolve(config.mediaRoot);
+  const inside = (a: string, b: string) => a === b || a.startsWith(b + path.sep);
+  return !inside(files, media) && !inside(media, files);
+}
 
 interface ScanStats {
   filesScanned: number;
@@ -89,11 +105,14 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
   const stats: ScanStats = { filesScanned: 0, filesAdded: 0, filesUpdated: 0, filesRemoved: 0, errors: [] };
   const seenRelPaths = new Set<string>();
 
+  const separateVolumes = filesVolumeIsSeparate();
   for await (const file of walk(config.filesRoot)) {
     const ext = path.extname(file.relPath).toLowerCase();
-    // Photos/videos living in the files volume are left alone here; the media
-    // scanner owns that volume. Everything else counts as a "document".
-    if (PHOTO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext)) continue;
+    // Videos are always left to the media scanner. Images are catalogued as
+    // scans only when the files volume is its own folder (see above).
+    if (VIDEO_EXTENSIONS.has(ext)) continue;
+    const isScanImage = SCAN_IMAGE_EXTENSIONS.has(ext) && separateVolumes;
+    if (PHOTO_EXTENSIONS.has(ext) && !isScanImage) continue;
 
     stats.filesScanned++;
     seenRelPaths.add(file.relPath);
@@ -119,7 +138,7 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
         fileSize: file.stat.size,
         checksum,
         mimeType: null,
-        category: CATEGORY_BY_EXT[ext] ?? "other",
+        category: CATEGORY_BY_EXT[ext] ?? (SCAN_IMAGE_EXTENSIONS.has(ext) ? "scan" : "other"),
         modifiedAt: file.stat.mtime,
         assetId: assetId ?? undefined,
         ocrText,
