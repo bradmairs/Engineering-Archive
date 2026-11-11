@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import PDFDocument from "pdfkit";
+import sharp from "sharp";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
@@ -20,14 +21,45 @@ function formatDate(iso: string): string {
 
 interface ReportSource {
   asset: { id: string; name: string; address: string | null; assetType: { label: string } | null };
-  items: { fileName: string; thumbnailPath: string | null; capturedAt: Date | null; locationName: string | null }[];
+  items: {
+    relPath: string;
+    fileName: string;
+    thumbnailPath: string | null;
+    capturedAt: Date | null;
+    locationName: string | null;
+    notes?: string | null;
+  }[];
+  defects?: { title: string; severity: string; status: string; description: string | null; createdAt: Date }[];
   notes?: string;
   from?: string;
   to?: string;
 }
 
 /** Fills in a PDFDocument with the report content and writes it to `destPath`, waiting until the file is fully flushed to disk. */
-async function writeReportPdf(destPath: string, { asset, items, notes, from, to }: ReportSource) {
+/**
+ * Print-quality image for one report page: the original photo, auto-rotated
+ * from its EXIF orientation and scaled to ~200 dpi for the page's 500x550pt
+ * frame. Falls back to the cached thumbnail if the original can't be read
+ * (NAS offline, unsupported format). Reports used to embed the 480px
+ * thumbnail, which printed soft.
+ */
+async function reportImage(item: ReportSource["items"][number]): Promise<Buffer | string | null> {
+  try {
+    return await sharp(path.join(config.mediaRoot, item.relPath), { failOn: "none" })
+      .rotate()
+      .resize({ width: 1500, height: 1650, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    if (!item.thumbnailPath) return null;
+    const abs = path.join(config.thumbnailDir, item.thumbnailPath);
+    return (await fs.access(abs).then(() => true, () => false)) ? abs : null;
+  }
+}
+
+const SEVERITY_COLOR: Record<string, string> = { critical: "#b91c1c", high: "#c2410c", medium: "#a16207", low: "#475569" };
+
+async function writeReportPdf(destPath: string, { asset, items, notes, from, to, defects = [] }: ReportSource) {
   const doc = new PDFDocument({ margin: 50 });
   const destStream = createWriteStream(destPath);
   doc.pipe(destStream);
@@ -48,6 +80,23 @@ async function writeReportPdf(destPath: string, { asset, items, notes, from, to 
     doc.fontSize(10).text(notes);
   }
 
+  if (defects.length) {
+    doc.moveDown();
+    doc.fontSize(12).fillColor("black").text(`Defects (${defects.length})`, { underline: true });
+    for (const d of defects) {
+      doc.moveDown(0.3);
+      doc
+        .fontSize(10)
+        .fillColor(SEVERITY_COLOR[d.severity] ?? "#475569")
+        .text(`${d.severity.toUpperCase()} · ${d.status}`, { continued: true })
+        .fillColor("black")
+        .text(`  ${d.title}`);
+      doc.fontSize(9).fillColor("#64748b").text(`Logged ${formatDate(d.createdAt.toISOString())}`);
+      if (d.description) doc.fillColor("black").text(d.description);
+    }
+    doc.fillColor("black");
+  }
+
   doc.moveDown();
   doc
     .fontSize(10)
@@ -56,18 +105,17 @@ async function writeReportPdf(destPath: string, { asset, items, notes, from, to 
   doc.fillColor("black");
 
   for (const item of items) {
-    if (!item.thumbnailPath) continue;
-    const abs = path.join(config.thumbnailDir, item.thumbnailPath);
-    const exists = await fs.access(abs).then(() => true, () => false);
-    if (!exists) continue;
+    const image = await reportImage(item);
+    if (!image) continue;
 
     doc.addPage();
-    doc.image(abs, { fit: [500, 550], align: "center" });
+    doc.image(image, { fit: [500, 550], align: "center" });
     doc.moveDown(0.5);
     doc.fontSize(10).fillColor("#64748b");
     doc.text(item.fileName);
     if (item.capturedAt) doc.text(formatDate(item.capturedAt.toISOString()));
     if (item.locationName) doc.text(item.locationName);
+    if (item.notes) doc.fillColor("black").text(item.notes);
     doc.fillColor("black");
   }
 
@@ -132,7 +180,20 @@ export default async function reportRoutes(app: FastifyInstance) {
       await fs.mkdir(config.reportsDir, { recursive: true });
       const fileName = `${randomUUID()}.pdf`;
       const absPath = path.join(config.reportsDir, fileName);
-      await writeReportPdf(absPath, { asset, items, notes, from, to });
+      // Open/monitoring defects, plus any fixed within the report's window.
+      const defects = await prisma.defect.findMany({
+        where: {
+          assetId: asset.id,
+          OR: [
+            { status: { not: "fixed" } },
+            ...(from || to
+              ? [{ resolvedAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }]
+              : []),
+          ],
+        },
+        orderBy: [{ status: "asc" }, { createdAt: "asc" }],
+      });
+      await writeReportPdf(absPath, { asset, items, notes, from, to, defects });
 
       const report = await prisma.siteVisitReport.create({
         data: {

@@ -259,6 +259,10 @@ export default async function fileRoutes(app: FastifyInstance) {
       const target = await prisma.fileDocument.findUnique({ where: { id: req.body.rootId } });
       if (!target) return reply.code(404).send({ error: "target document not found" });
       const rootId = target.revisionOfId ?? target.id;
+      // Linking a root to one of its own revisions would point it at itself.
+      if (rootId === doc.id) {
+        return reply.code(400).send({ error: "those documents are already in the same revision group" });
+      }
 
       // This doc may already be a root with revisions of its own — reparent
       // those onto the new root too, so the group stays flat.
