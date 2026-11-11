@@ -96,6 +96,10 @@ export const config = {
   // (poppler-utils, bundled in the Docker image) to rasterize pages first.
   ocrEnabled: bool(process.env.OCR_ENABLED, false),
   ocrMaxPdfPages: Number(process.env.OCR_MAX_PDF_PAGES ?? 3),
+  // Standards documents get full-text search page by page (pdftotext). Pages
+  // with no text layer are OCR'd only when OCR_ENABLED is on, up to this many
+  // pages per document (OCR is slow: seconds per page).
+  standardsOcrMaxPages: Number(process.env.STANDARDS_OCR_MAX_PAGES ?? 40),
 
   // How long a soft-deleted media item/asset stays recoverable in the Trash
   // page before being permanently purged (file + row) on the next scan.

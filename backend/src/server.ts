@@ -1,12 +1,15 @@
 import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { startScan } from "./services/scanner.js";
+import { backfillStandardsText } from "./services/standardsText.js";
 import { purgeExpiredTrash } from "./services/trash.js";
 
 const app = await buildApp();
 
 app.listen({ port: config.port, host: "0.0.0.0" }).then(() => {
   app.log.info(`Siris Engineering Archive API listening on :${config.port}`);
+  // Index any standards documents uploaded before text search existed.
+  void backfillStandardsText(app.log).catch((err) => app.log.warn(err, "standards text backfill failed"));
 });
 
 async function triggerScan(label: string) {

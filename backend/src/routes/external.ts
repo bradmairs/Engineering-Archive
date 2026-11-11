@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
 import { runSearch } from "../services/searchQuery.js";
+import { searchStandardsText } from "../services/standardsSearch.js";
 import { parseRulesText } from "../services/standardsRules.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -146,6 +147,13 @@ export default async function externalRoutes(app: FastifyInstance) {
       })),
     };
   });
+
+  // Page-level full-text search across every standards document, for the
+  // Reviewer to cite "where it says that". Separate path (not
+  // /standards/search) so it can never shadow a profile slug.
+  app.get<{ Querystring: { q?: string; limit?: string } }>("/api/external/standards-search", read, async (req) =>
+    searchStandardsText(req.query.q ?? "", Number(req.query.limit ?? 20)),
+  );
 
   app.get<{ Params: { slug: string } }>("/api/external/standards/:slug", read, async (req, reply) => {
     const profile = await prisma.standardsProfile.findUnique({ where: { slug: req.params.slug } });
