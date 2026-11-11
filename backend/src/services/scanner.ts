@@ -149,7 +149,11 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
         // Keep a type someone already chose/confirmed; the extension-based
         // guess only fills it in when it's empty.
         const { category, ...rest } = data;
-        await prisma.fileDocument.update({ where: { id: existing.id }, data: { ...rest, category: existing.category ?? category } });
+        // The file changed, so any cached preview is stale.
+        await prisma.fileDocument.update({
+          where: { id: existing.id },
+          data: { ...rest, category: existing.category ?? category, thumbnailPath: null, thumbnailTriedAt: null },
+        });
         stats.filesUpdated++;
       } else {
         await prisma.fileDocument.create({ data: { relPath: file.relPath, ...data } });

@@ -129,7 +129,12 @@ export async function analyzeMediaItem(
  * General-purpose call to the local Ollama model (text, optionally with
  * images). Returns null on any failure so callers can degrade gracefully.
  */
-export async function askOllama(prompt: string, images: string[] = [], timeoutMs = 60_000): Promise<string | null> {
+export async function askOllama(
+  prompt: string,
+  images: string[] = [],
+  timeoutMs = 60_000,
+  format?: "json",
+): Promise<string | null> {
   if (!config.aiVisionEnabled || !config.ollamaVisionModel) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -143,6 +148,7 @@ export async function askOllama(prompt: string, images: string[] = [], timeoutMs
         think: false,
         stream: false,
         ...(images.length ? { images } : {}),
+        ...(format ? { format } : {}),
         prompt,
       }),
     });

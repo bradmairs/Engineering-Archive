@@ -1,6 +1,7 @@
 import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { startScan } from "./services/scanner.js";
+import { sendReviewDigest } from "./services/notify.js";
 import { backfillStandardsText } from "./services/standardsText.js";
 import { purgeExpiredTrash } from "./services/trash.js";
 
@@ -25,6 +26,13 @@ async function triggerScan(label: string) {
     await waitForRun(filesRunId);
   } catch (err) {
     app.log.warn(`Files scan skipped: ${(err as Error).message}`);
+  }
+
+  try {
+    const digest = await sendReviewDigest();
+    if (digest.sent) app.log.info(`Sent review notification (${digest.media} media, ${digest.files} files)`);
+  } catch (err) {
+    app.log.warn(`Review notification skipped: ${(err as Error).message}`);
   }
 
   try {

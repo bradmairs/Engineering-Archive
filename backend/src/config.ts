@@ -110,6 +110,17 @@ export const config = {
   // and in documentation links. Cosmetic — external callers pass their own
   // base_url when they register.
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "http://localhost:8080",
+
+  // Optional "new items need review" alerts, sent after a scan when new
+  // photos/videos/files are waiting. ntfy (phone push) and/or a generic JSON
+  // webhook; nothing is sent unless one is configured.
+  ntfyBaseUrl: (process.env.NTFY_BASE_URL ?? "").replace(/\/+$/, ""),
+  ntfyTopic: process.env.NTFY_TOPIC ?? "",
+  ntfyToken: process.env.NTFY_TOKEN ?? "",
+  notifyWebhookUrl: process.env.NOTIFY_WEBHOOK_URL ?? "",
+  // Link target for notifications (e.g. https://archive.example.com);
+  // falls back to PUBLIC_BASE_URL.
+  notifyLinkBaseUrl: (process.env.NOTIFY_LINK_BASE_URL ?? "").replace(/\/+$/, ""),
 };
 
 export const PHOTO_EXTENSIONS = new Set([

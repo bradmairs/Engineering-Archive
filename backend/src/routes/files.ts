@@ -7,6 +7,7 @@ import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fileOrganize.js";
 import { suggestDocumentName } from "../services/fileNameSuggest.js";
+import { fileThumbnail } from "../services/fileThumbnails.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -299,6 +300,17 @@ export default async function fileRoutes(app: FastifyInstance) {
     });
     await logAction(req, "file.ocr", "FileDocument", doc.id, { fileName: doc.fileName, extracted: !!text });
     return updated;
+  });
+
+  /** Small JPEG preview (PDF first page, image, or a DWG/DXF's embedded preview); 404 if none can be made. */
+  app.get<{ Params: { id: string } }>("/api/files/:id/thumbnail", async (req, reply) => {
+    const item = await findLiveFile(req.params.id);
+    if (!item) return reply.code(404).send();
+    const abs = await fileThumbnail(item);
+    if (!abs) return reply.code(404).send();
+    reply.header("Content-Type", "image/jpeg");
+    reply.header("Cache-Control", "private, max-age=3600");
+    return reply.send(createReadStream(abs));
   });
 
   // `?inline=1` shows PDFs/images/text in place (File Review preview); every
