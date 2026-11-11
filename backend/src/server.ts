@@ -25,9 +25,11 @@ async function triggerScan(label: string) {
   }
 
   try {
-    const { mediaPurged, assetsPurged } = await purgeExpiredTrash();
-    if (mediaPurged || assetsPurged) {
-      app.log.info(`Purged expired trash: ${mediaPurged} media item(s), ${assetsPurged} asset(s)`);
+    const { mediaPurged, assetsPurged, filesPurged } = await purgeExpiredTrash();
+    if (mediaPurged || assetsPurged || filesPurged) {
+      app.log.info(
+        `Purged expired trash: ${mediaPurged} media item(s), ${assetsPurged} asset(s), ${filesPurged} file(s)`,
+      );
     }
   } catch (err) {
     app.log.warn(`Trash purge skipped: ${(err as Error).message}`);

@@ -121,9 +121,18 @@ export interface TrashedAsset {
   deletedAt: string;
 }
 
+export interface TrashedFile {
+  id: string;
+  fileName: string;
+  relPath: string;
+  category: string | null;
+  deletedAt: string;
+}
+
 export interface TrashResponse {
   media: TrashedMedia[];
   assets: TrashedAsset[];
+  files: TrashedFile[];
   retentionDays: number;
 }
 

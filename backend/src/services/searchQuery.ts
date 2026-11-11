@@ -46,6 +46,7 @@ export async function runSearch(q: string) {
     }),
     prisma.fileDocument.findMany({
       where: {
+        deletedAt: null,
         OR: [
           { fileName: { contains: q } },
           { relPath: { contains: q } },

@@ -23,7 +23,7 @@ export default async function externalRoutes(app: FastifyInstance) {
         prisma.mediaItem.count({ where: { deletedAt: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
-        prisma.fileDocument.count(),
+        prisma.fileDocument.count({ where: { deletedAt: null } }),
         prisma.asset.count({ where: { deletedAt: null } }),
         prisma.scanRun.findFirst({ orderBy: { startedAt: "desc" } }),
       ]);
@@ -103,7 +103,7 @@ export default async function externalRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
       include: {
         assetType: { select: { label: true } },
-        _count: { select: { mediaItems: true, fileDocuments: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } } },
       },
     });
     return { items: assets };
