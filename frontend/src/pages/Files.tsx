@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import FileThumb from "../components/FileThumb";
 import type { FileDocument } from "../api/types";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
@@ -219,10 +220,15 @@ export default function Files() {
                   <Fragment key={f.id}>
                     <tr className="border-t border-slate-100 dark:border-slate-800">
                       <td className="px-3 py-2">
-                        <a href={api.files.downloadUrl(f.id)} className="text-brand-600 hover:underline">
-                          {f.fileName}
-                        </a>
-                        <div className="text-[11px] text-slate-400">{f.relPath}</div>
+                        <div className="flex items-center gap-2.5">
+                          <FileThumb id={f.id} fileName={f.fileName} category={f.category} />
+                          <div className="min-w-0">
+                            <a href={api.files.downloadUrl(f.id)} className="text-brand-600 hover:underline">
+                              {f.fileName}
+                            </a>
+                            <div className="text-[11px] text-slate-400">{f.relPath}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-3 py-2">{f.category}</td>
                       <td className="px-3 py-2">{formatBytes(f.fileSize)}</td>

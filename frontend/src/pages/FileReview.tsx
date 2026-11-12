@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import BulkAiRename from "../components/BulkAiRename";
 import type { FileDocument } from "../api/types";
 import { formatBytes, formatDateTime } from "../lib/format";
 
@@ -282,6 +283,20 @@ export default function FileReview() {
                 <img src={api.files.previewUrl(current.id)} alt={current.fileName} className="mx-auto max-h-[70vh] bg-white" />
               ) : PREVIEW_FRAME.has(extLower) ? (
                 <iframe key={current.id} title={current.fileName} src={api.files.previewUrl(current.id)} className="h-[70vh] w-full bg-white" />
+              ) : extLower === ".dwg" || extLower === ".dxf" ? (
+                <div className="flex flex-col items-center gap-2 bg-white p-4 text-sm text-slate-500">
+                  <img
+                    key={current.id}
+                    src={api.files.thumbnailUrl(current.id)}
+                    alt="Drawing preview"
+                    className="max-h-[60vh]"
+                    onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
+                  />
+                  <p className="text-xs">Preview embedded in the drawing (if it has one).</p>
+                  <a href={api.files.downloadUrl(current.id)} className="text-brand-600 hover:underline">
+                    Download to open in CAD
+                  </a>
+                </div>
               ) : (
                 <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-slate-500">
                   <span className="text-3xl">📄</span>
@@ -377,8 +392,15 @@ export default function FileReview() {
                       {bulk.isPending ? "Applying…" : `Apply to ${selected.size} & mark reviewed`}
                     </button>
                     <p className="mt-1 text-xs text-slate-400">
-                      Files keep their own names — rename them one at a time. Only the fields you fill in change.
+                      Only the fields you fill in change. To rename several at once, use the AI suggestions below.
                     </p>
+                    {stats?.aiEnabled && (
+                      <BulkAiRename
+                        key={[...selected].join(",")}
+                        files={queue.filter((f) => selected.has(f.id))}
+                        onRenamed={(updated) => setQueue((q) => q!.map((f) => (f.id === updated.id ? updated : f)))}
+                      />
+                    )}
                   </>
                 )}
                 {bulkMessage && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{bulkMessage}</p>}
