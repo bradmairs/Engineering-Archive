@@ -16,6 +16,7 @@ export default function Compare() {
   const bId = params.get("b");
   const [mode, setMode] = useState<"slider" | "side">("slider");
   const [split, setSplit] = useState(50);
+  const [swapped, setSwapped] = useState(false);
 
   const { data: a } = useQuery({ queryKey: ["media", aId], queryFn: () => api.media.get(aId!), enabled: !!aId });
   const { data: b } = useQuery({ queryKey: ["media", bId], queryFn: () => api.media.get(bId!), enabled: !!bId });
@@ -32,7 +33,10 @@ export default function Compare() {
   };
 
   const options = (siblings?.items ?? []).filter((m) => m.id !== aId);
-  const [older, newer] = a && b && (a.capturedAt ?? "") > (b.capturedAt ?? "") ? [b, a] : [a, b];
+  // Older photo is "before" (capture date, else import date); Swap overrides it.
+  const when = (m: MediaItem) => m.capturedAt ?? m.importedAt;
+  const byDate = a && b && when(a) > when(b) ? [b, a] : [a, b];
+  const [older, newer] = swapped ? [byDate[1], byDate[0]] : byDate;
   const caption = (m?: MediaItem) => (m ? `${m.capturedAt ? formatDate(m.capturedAt) : "Unknown date"} · ${m.fileName}` : "");
 
   if (!aId) return <p className="text-slate-500">Open a photo and choose "Compare with…" to start.</p>;
@@ -61,6 +65,11 @@ export default function Compare() {
               </option>
             ))}
           </select>
+          {b && (
+            <button onClick={() => setSwapped((s) => !s)} className="btn-secondary" title="Swap before and after">
+              ⇄ Swap
+            </button>
+          )}
           <div className="flex rounded-full border border-slate-300 p-0.5 text-sm dark:border-slate-700">
             {(["slider", "side"] as const).map((m) => (
               <button
