@@ -13,6 +13,9 @@ const silentLog = { info: () => undefined, warn: () => undefined };
  */
 export async function resetDb() {
   await prisma.auditLog.deleteMany();
+  await prisma.defect.deleteMany();
+  await prisma.standardsDocumentPage.deleteMany();
+  await prisma.notificationState.deleteMany();
   await prisma.twoFactorChallenge.deleteMany();
   await prisma.session.deleteMany();
   await prisma.apiKey.deleteMany();
@@ -50,4 +53,27 @@ export async function login(app: FastifyInstance, username: string, password: st
   const cookie = cookieHeader?.split(";")[0];
   if (!cookie) throw new Error("login succeeded but no session cookie was set");
   return cookie;
+}
+
+/** Builds a multipart/form-data body for app.inject() (fields first or last, as the browser would). */
+export function multipart(
+  parts: ({ name: string; value: string } | { name: string; filename: string; content: Buffer; type?: string })[],
+): { payload: Buffer; headers: Record<string, string> } {
+  const boundary = `----vitest${Math.random().toString(16).slice(2)}`;
+  const chunks: Buffer[] = [];
+  for (const p of parts) {
+    chunks.push(Buffer.from(`--${boundary}\r\n`));
+    if ("filename" in p) {
+      chunks.push(
+        Buffer.from(
+          `Content-Disposition: form-data; name="${p.name}"; filename="${p.filename}"\r\nContent-Type: ${p.type ?? "application/octet-stream"}\r\n\r\n`,
+        ),
+      );
+      chunks.push(p.content, Buffer.from("\r\n"));
+    } else {
+      chunks.push(Buffer.from(`Content-Disposition: form-data; name="${p.name}"\r\n\r\n${p.value}\r\n`));
+    }
+  }
+  chunks.push(Buffer.from(`--${boundary}--\r\n`));
+  return { payload: Buffer.concat(chunks), headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
 }

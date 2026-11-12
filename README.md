@@ -87,12 +87,17 @@ Beyond the one-at-a-time flow:
   at images, samples sheet names and cell text from Excel files (and body
   text from Word/PowerPoint), and for any other type tidies up the current
   filename.
-- **Delete file permanently** — removes the file from the files volume and
-  the archive after a confirmation. Files have no trash, so this can't be
-  undone.
+- **Move to Trash** — the file stays on the files volume and can be restored
+  from Trash for `TRASH_RETENTION_DAYS`; "Delete forever" there (or the
+  retention purge) removes it from disk.
+- **Bulk AI naming** — tick several files and choose "Suggest names" to get
+  an editable AI title for each, then rename them one by one or all at once.
+- **Drawing previews** — DWG/DXF files show the preview image AutoCAD embeds
+  in them (when the drawing has one); PDFs show their first page. The same
+  thumbnails appear in the Files list and on asset pages.
 
 Audit-log entries: `file.move`, `file.reassign`, `file.recategorize`,
-`file.delete`.
+`file.delete`, `file.restore`, `file.purge`.
 
 ### Drawing/document versioning
 
@@ -156,7 +161,18 @@ plug in the phone and wait for the next scan. "Attach my current location"
 uses the browser's Geolocation API so GPS-based auto-sorting still applies
 even though there's no EXIF GPS tag from typical browser camera captures.
 Files land under `MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up
-front or leave it for the Review queue.
+front or leave it for the Review queue. Add **notes** to describe what you
+photographed; they show on the photo, in the asset timeline and in site
+visit reports.
+
+**No signal on site?** Photos taken while offline are kept on the device
+(in the browser's storage) and uploaded automatically once there's a
+connection again, with a banner showing what's waiting. Each carries an id
+so a retry after a dropped connection never creates a duplicate. The app
+also opens offline for the last signed-in user (installed as an app, or with
+the tab already open), so you can keep capturing. Queued photos only live on
+that device until they're sent, so don't clear the browser's site data
+first.
 
 ### Site visit reports
 
@@ -511,6 +527,18 @@ from:
   stored under `APP_DATA_DIR/standards-docs/` (not the NAS volumes, since
   these are admin-uploaded references rather than scanned site files).
 
+### Searching inside standards documents
+
+Uploaded standards documents are indexed page by page (PDF text layer via
+`pdftotext`; scanned pages are OCR'd when `OCR_ENABLED` is on, up to
+`STANDARDS_OCR_MAX_PAGES` per document). Typing 3+ characters in the
+Standards search box also shows **Inside the documents**: every page that
+contains all your words, with the matching words highlighted and a link that
+opens the viewer at that page. Quote a phrase to keep it together
+(`"minimum cover"`). Documents uploaded before this existed are indexed in
+the background on the next start. The Siris Engineering Reviewer can use the
+same search via `GET /api/external/standards-search?q=` (read scope).
+
 ### Browsing standards (for people)
 
 The Standards page opens as a library you can search and filter:
@@ -543,7 +571,14 @@ these live over the API.
 
 ## Backup & disaster recovery
 
-The **Users** page (admin-only) has a "Download database backup" link —
+The **Users** page (admin-only) has a **"Download full backup"** link
+(`GET /api/backup?full=1`): a zip of the database snapshot plus everything
+else that only lives in the app's data volume — generated site visit report
+PDFs (`reports/`) and uploaded standards documents (`standards-docs/`) —
+with a `RESTORE.txt` explaining where each part goes. Thumbnails and OCR
+caches aren't included; they're rebuilt automatically.
+
+The "database only" link —
 it triggers `GET /api/backup`, which uses SQLite's `VACUUM INTO` to take a
 consistent snapshot of the live database (safe even with concurrent
 writes; never a raw file copy, which could catch SQLite mid-write) and
@@ -591,6 +626,10 @@ first use, which won't work in an offline/LAN-only deployment).
   of slower scans.
 - OCR never fails a scan — if it errors or times out, the document is just
   left without extracted text and retried on the next scan.
+- Scanned **images** (PNG, TIFF, JPG, etc.) in the files volume are
+  catalogued as files of type "scan" and OCR'd too, as long as the files and
+  media volumes are separate folders (otherwise images belong to the media
+  scanner). They're straightened and converted to greyscale first.
 
 ## CSV export
 
@@ -609,7 +648,7 @@ elsewhere:
 ## Trash & recovering deleted items
 
 Deleting a photo/video (from Duplicates, a media detail page, or a bulk
-selection) or an asset doesn't remove it right away — it's moved to
+selection), a file (from File Review) or an asset doesn't remove it right away — it's moved to
 **Trash** (admin-only, linked from the nav bar) instead. From there you can:
 
 - **Restore** it, putting it right back where it was.
@@ -624,6 +663,54 @@ untouched on the NAS the whole time it's recoverable, so the scanner
 correctly recognizes it as already-tracked and won't re-import it as a new
 item; a trashed asset keeps its media/files assigned to it exactly as they
 were, only the asset itself is hidden until restored.
+
+## Ask the archive
+
+The **Ask** page (and the box at the top of the Dashboard) takes a plain-English
+question — "photos of corroded valves at Culvert 12 from 2024", "what's the
+minimum cover under roads?" — and searches photo/video AI descriptions,
+notes, tags and places; document names, descriptions and OCR text;
+standards document pages; and defects. With `AI_VISION_ENABLED`, the local
+Ollama model first turns the question into keywords, an asset and a date
+range, then writes a short answer from what was found (it's told to use
+only those results, but check it against the linked sources). With AI off,
+it's a keyword search over the same places.
+
+## Defects
+
+Log a defect from a photo's page (it picks up the photo's asset and
+location) or from an asset's page: a title, details and a severity (low,
+medium, high, critical). Status moves open → monitoring → fixed. The
+**Defects** page lists them across all assets; unresolved ones show on the
+**Map** as coloured dots; and site visit reports include open/monitoring
+defects plus any fixed during the report's date range.
+
+## Asset timeline
+
+Each asset page has a **Timeline**: photos and videos (grouped by day, by
+capture date), documents and revisions, site visit reports, defects logged
+and fixed, and edits to the asset, newest first, with filters.
+
+## Before/after photo comparison
+
+On a photo assigned to an asset, **Compare with another photo of this
+asset** opens a before/after view: drag a divider across the two overlaid
+photos, or switch to side-by-side. The older photo is always "before".
+
+## Review notifications
+
+After each scan, if new photos/videos or files have arrived that need
+review, the archive sends one summary alert. Configure either or both:
+
+- **ntfy** (phone push): `NTFY_BASE_URL` (e.g. `https://ntfy.sh` or your own
+  server), `NTFY_TOPIC`, and optionally `NTFY_TOKEN`.
+- **Webhook**: `NOTIFY_WEBHOOK_URL` receives a JSON POST
+  (`{ source, title, message, url, event, newMedia, newFiles }`).
+
+`NOTIFY_LINK_BASE_URL` sets where the notification's link points (defaults
+to `PUBLIC_BASE_URL`). The first check after enabling only records the time,
+so you aren't alerted about the existing backlog. **Integrations** shows
+which channels are on and has a "Send test" button.
 
 ## Guest share links
 
@@ -800,13 +887,17 @@ media metadata edits, and the standards API.
 | `OCR_ENABLED`                 | `false`                      | Extract searchable text from scanned documents — see [OCR](#ocr-searchable-scanned-documents) |
 | `OCR_MAX_PDF_PAGES`           | `3`                           | Max pages OCR'd per scanned PDF                          |
 | `TRASH_RETENTION_DAYS`        | `30`                          | How long a deleted item stays recoverable — see [Trash](#trash--recovering-deleted-items) |
+| `STANDARDS_OCR_MAX_PAGES`     | `40`                          | With OCR on, max scanned (no text layer) pages OCR'd per standards document |
+| `NTFY_BASE_URL` / `NTFY_TOPIC` / `NTFY_TOKEN` | —              | ntfy push for new items to review — see [Review notifications](#review-notifications) |
+| `NOTIFY_WEBHOOK_URL`          | —                             | JSON webhook for the same alerts                          |
+| `NOTIFY_LINK_BASE_URL`        | `PUBLIC_BASE_URL`             | Base URL used for links in notifications                  |
 
 ## Suggested features to build next
 
 - **IP allowlisting** — restrict the API to a set of known source IPs/CIDR
   ranges, for an extra layer beyond login rate limiting if this is exposed
   to the internet.
-- **Push/email notifications** — e.g. a daily digest of new items that need
-  review, or an alert when a scan fails.
+- **Scan failure alerts** — reuse the notification channels to report a
+  failed scan.
 
 Tell me which of these (or anything else) you want next and I'll build it.

@@ -38,6 +38,13 @@ services:
       OCR_ENABLED: "${OCR_ENABLED:-false}"
       OCR_MAX_PDF_PAGES: "${OCR_MAX_PDF_PAGES:-3}"
       TRASH_RETENTION_DAYS: "${TRASH_RETENTION_DAYS:-30}"
+      STANDARDS_OCR_MAX_PAGES: "${STANDARDS_OCR_MAX_PAGES:-40}"
+      # Optional "new items to review" alerts after each scan (see README).
+      NTFY_BASE_URL: "${NTFY_BASE_URL:-}"
+      NTFY_TOPIC: "${NTFY_TOPIC:-}"
+      NTFY_TOKEN: "${NTFY_TOKEN:-}"
+      NOTIFY_WEBHOOK_URL: "${NOTIFY_WEBHOOK_URL:-}"
+      NOTIFY_LINK_BASE_URL: "${NOTIFY_LINK_BASE_URL:-}"
     volumes:
       - app_data:/data/app
       - ${MEDIA_HOST_PATH}:/data/media
