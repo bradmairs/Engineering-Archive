@@ -96,6 +96,10 @@ export const config = {
   // (poppler-utils, bundled in the Docker image) to rasterize pages first.
   ocrEnabled: bool(process.env.OCR_ENABLED, false),
   ocrMaxPdfPages: Number(process.env.OCR_MAX_PDF_PAGES ?? 3),
+  // Standards documents get full-text search page by page (pdftotext). Pages
+  // with no text layer are OCR'd only when OCR_ENABLED is on, up to this many
+  // pages per document (OCR is slow: seconds per page).
+  standardsOcrMaxPages: Number(process.env.STANDARDS_OCR_MAX_PAGES ?? 40),
 
   // How long a soft-deleted media item/asset stays recoverable in the Trash
   // page before being permanently purged (file + row) on the next scan.
@@ -106,6 +110,17 @@ export const config = {
   // and in documentation links. Cosmetic — external callers pass their own
   // base_url when they register.
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "http://localhost:8080",
+
+  // Optional "new items need review" alerts, sent after a scan when new
+  // photos/videos/files are waiting. ntfy (phone push) and/or a generic JSON
+  // webhook; nothing is sent unless one is configured.
+  ntfyBaseUrl: (process.env.NTFY_BASE_URL ?? "").replace(/\/+$/, ""),
+  ntfyTopic: process.env.NTFY_TOPIC ?? "",
+  ntfyToken: process.env.NTFY_TOKEN ?? "",
+  notifyWebhookUrl: process.env.NOTIFY_WEBHOOK_URL ?? "",
+  // Link target for notifications (e.g. https://archive.example.com);
+  // falls back to PUBLIC_BASE_URL.
+  notifyLinkBaseUrl: (process.env.NOTIFY_LINK_BASE_URL ?? "").replace(/\/+$/, ""),
 };
 
 export const PHOTO_EXTENSIONS = new Set([

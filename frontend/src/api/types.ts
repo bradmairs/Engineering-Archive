@@ -121,9 +121,114 @@ export interface TrashedAsset {
   deletedAt: string;
 }
 
+export type DefectSeverity = "low" | "medium" | "high" | "critical";
+export type DefectStatus = "open" | "monitoring" | "fixed";
+
+export interface Defect {
+  id: string;
+  title: string;
+  description: string | null;
+  severity: DefectSeverity;
+  status: DefectStatus;
+  assetId: string | null;
+  mediaItemId: string | null;
+  lat: number | null;
+  lon: number | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  createdBy: string | null;
+  asset: { id: string; name: string } | null;
+  mediaItem: { id: string; fileName: string; thumbnailPath: string | null; capturedAt: string | null } | null;
+}
+
+export interface TimelineEvent {
+  type: "photo" | "video" | "file" | "report" | "defect" | "defect-fixed" | "activity";
+  at: string;
+  title: string;
+  detail?: string | null;
+  mediaId?: string;
+  fileId?: string;
+  reportId?: string;
+  defectId?: string;
+  hasThumbnail?: boolean;
+}
+
+export interface StandardsTextHit {
+  documentId: string;
+  filename: string;
+  page: number;
+  pageCount: number | null;
+  snippet: string;
+  score: number;
+  profile: { id: string; slug: string; name: string };
+}
+
+export interface StandardsTextSearch {
+  query: string;
+  terms: string[];
+  items: StandardsTextHit[];
+  indexedDocuments: number;
+}
+
+export interface AskResponse {
+  question: string;
+  interpretation: {
+    keywords: string[];
+    asset: string | null;
+    from: string | null;
+    to: string | null;
+    types: string[];
+    usedAi: boolean;
+  };
+  aiEnabled: boolean;
+  matchedAssets: { id: string; name: string }[];
+  answer: string | null;
+  media: {
+    id: string;
+    kind: MediaKind;
+    fileName: string;
+    capturedAt: string | null;
+    description: string | null;
+    hasThumbnail: boolean;
+    asset: { id: string; name: string } | null;
+  }[];
+  files: {
+    id: string;
+    fileName: string;
+    relPath: string;
+    category: string | null;
+    asset: { id: string; name: string } | null;
+    snippet: string | null;
+  }[];
+  standards: StandardsTextHit[];
+  defects: {
+    id: string;
+    title: string;
+    severity: DefectSeverity;
+    status: DefectStatus;
+    asset: { id: string; name: string } | null;
+    createdAt: string;
+  }[];
+}
+
+export interface NotificationStatus {
+  channels: { ntfy: boolean; webhook: boolean };
+  lastCheckedAt: string | null;
+}
+
+export interface TrashedFile {
+  id: string;
+  fileName: string;
+  relPath: string;
+  category: string | null;
+  deletedAt: string;
+}
+
 export interface TrashResponse {
   media: TrashedMedia[];
   assets: TrashedAsset[];
+  files: TrashedFile[];
   retentionDays: number;
 }
 
@@ -204,6 +309,7 @@ export interface MediaItem {
   aiSuggestedAssetId: string | null;
   aiSuggestedAsset?: { id: string; name: string } | null;
   aiAnalyzedAt: string | null;
+  notes?: string | null;
 }
 
 export interface MediaGeoItem {

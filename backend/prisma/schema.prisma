@@ -64,6 +64,7 @@ model Asset {
   fileDocuments       FileDocument[]
   siteVisitReports    SiteVisitReport[]
   shareLinks          ShareLink[]
+  defects             Defect[]
 
   @@index([assetTypeId])
   @@index([parentId])
@@ -140,6 +141,11 @@ model MediaItem {
   externalSource String?
   externalId     String?
 
+  // Free-text field note, e.g. typed on site when uploading from a phone.
+  notes String?
+
+  defects Defect[]
+
   tags MediaTag[]
 
   @@unique([externalSource, externalId])
@@ -185,10 +191,20 @@ model FileDocument {
   ocrText  String?
   ocrRanAt DateTime?
 
+  // Soft delete, like MediaItem/Asset: the file stays on disk until it's
+  // purged from Trash (or the retention window passes).
+  deletedAt DateTime?
+
+  // Cached preview image under thumbnailDir (PDF first page, image, or a
+  // DWG/DXF's embedded preview). Generated lazily on first request.
+  thumbnailPath    String?
+  thumbnailTriedAt DateTime?
+
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
   @@index([needsReview])
+  @@index([deletedAt])
 }
 
 model GeocodeCache {
@@ -386,6 +402,12 @@ model StandardsDocument {
   description String?
   uploadedAt  DateTime @default(now())
 
+  // Set once text has been extracted into StandardsDocumentPage rows (even
+  // if nothing came out), so it isn't retried on every startup.
+  textExtractedAt DateTime?
+  pageCount       Int?
+  pages           StandardsDocumentPage[]
+
   @@index([profileId])
 }
 
@@ -400,4 +422,46 @@ model ScanRun {
   filesUpdated Int       @default(0)
   filesRemoved Int       @default(0)
   errors       String? // JSON array of { path, message }
+}
+
+/// One page of extracted text from a standards document, for page-level
+/// "where does it say that" search results.
+model StandardsDocumentPage {
+  id         String            @id @default(cuid())
+  documentId String
+  document   StandardsDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  page       Int
+  text       String
+
+  @@unique([documentId, page])
+}
+
+/// A defect/issue observed on an asset, usually from a site photo.
+model Defect {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  severity    String     @default("medium") // low | medium | high | critical
+  status      String     @default("open") // open | monitoring | fixed
+  assetId     String?
+  asset       Asset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  mediaItemId String?
+  mediaItem   MediaItem? @relation(fields: [mediaItemId], references: [id], onDelete: SetNull)
+  lat         Float?
+  lon         Float?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  resolvedAt  DateTime?
+  createdBy   String?
+
+  @@index([assetId])
+  @@index([mediaItemId])
+  @@index([status])
+}
+
+/// Small key/value store for background jobs (e.g. when the last
+/// "new items to review" notification was sent).
+model NotificationState {
+  key   String @id
+  value String
 }

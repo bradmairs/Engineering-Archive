@@ -7,6 +7,8 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { extractStandardsDocumentText } from "../services/standardsText.js";
+import { searchStandardsText } from "../services/standardsSearch.js";
 import { parseRulesText, resolveEffectiveRules, summarizeRules } from "../services/standardsRules.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -139,6 +141,22 @@ export default async function standardsRoutes(app: FastifyInstance) {
 
   // Every reference document across all standards, for the cross-standard
   // "Documents" library view.
+  /** Full-text search inside every standards document, page by page. */
+  app.get<{ Querystring: { q?: string; limit?: string } }>("/api/standards/search", async (req) =>
+    searchStandardsText(req.query.q ?? "", Number(req.query.limit ?? 40)),
+  );
+
+  /** Re-runs text extraction for one document (e.g. after enabling OCR). */
+  app.post<{ Params: { id: string; docId: string } }>(
+    "/api/standards/:id/documents/:docId/reindex",
+    async (req, reply) => {
+      const doc = await prisma.standardsDocument.findUnique({ where: { id: req.params.docId } });
+      if (!doc || doc.profileId !== req.params.id) return reply.code(404).send({ error: "not found" });
+      const pages = await extractStandardsDocumentText(doc.id);
+      return { pagesWithText: pages };
+    },
+  );
+
   app.get("/api/standard-documents", async () => {
     const docs = await prisma.standardsDocument.findMany({
       orderBy: { uploadedAt: "desc" },
@@ -265,6 +283,8 @@ export default async function standardsRoutes(app: FastifyInstance) {
       profileSlug: profile.slug,
       filename: doc.filename,
     });
+    // Index its text in the background so it shows up in document search.
+    void extractStandardsDocumentText(doc.id).catch((err) => req.log.warn(err, "standards text extraction failed"));
     return reply.code(201).send(doc);
   });
 

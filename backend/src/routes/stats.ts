@@ -34,8 +34,8 @@ export default async function statsRoutes(app: FastifyInstance) {
       prisma.mediaItem.count({ where: { deletedAt: null, kind: "VIDEO" } }),
       prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
       prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
-      prisma.fileDocument.count(),
-      prisma.fileDocument.count({ where: { needsReview: true } }),
+      prisma.fileDocument.count({ where: { deletedAt: null } }),
+      prisma.fileDocument.count({ where: { deletedAt: null, needsReview: true } }),
       prisma.asset.count({ where: { deletedAt: null } }),
       prisma.assetType.findMany({
         select: { id: true, label: true, color: true, _count: { select: { assets: true } } },
@@ -65,7 +65,7 @@ export default async function statsRoutes(app: FastifyInstance) {
   app.get("/api/stats/storage", async () => {
     const [mediaTotal, fileTotal, mediaByAsset, fileByAsset, mediaDisk, filesDisk] = await Promise.all([
       prisma.mediaItem.aggregate({ where: { deletedAt: null }, _sum: { fileSize: true } }),
-      prisma.fileDocument.aggregate({ _sum: { fileSize: true } }),
+      prisma.fileDocument.aggregate({ where: { deletedAt: null }, _sum: { fileSize: true } }),
       prisma.mediaItem.groupBy({
         by: ["assetId"],
         where: { deletedAt: null, assetId: { not: null } },
@@ -73,7 +73,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       }),
       prisma.fileDocument.groupBy({
         by: ["assetId"],
-        where: { assetId: { not: null } },
+        where: { deletedAt: null, assetId: { not: null } },
         _sum: { fileSize: true },
       }),
       diskUsage(config.mediaRoot),

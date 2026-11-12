@@ -2,7 +2,7 @@
 
 ## Versioning & release policy
 
-Current shipped version: **1.0.0** (`backend/package.json`, `frontend/package.json`, and `backend/src/routes/openapi.ts`'s `info.version` — keep all three in sync).
+Current shipped version: **1.4.0** (`backend/package.json`, `frontend/package.json`, and `backend/src/routes/openapi.ts`'s `info.version` — keep all three in sync).
 
 For every change that ships after this:
 

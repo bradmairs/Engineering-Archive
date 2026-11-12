@@ -7,6 +7,7 @@ import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fileOrganize.js";
 import { suggestDocumentName } from "../services/fileNameSuggest.js";
+import { fileThumbnail } from "../services/fileThumbnails.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
 import { mimeForExt } from "../utils/mime.js";
@@ -26,13 +27,18 @@ interface ListQuery {
 
 function buildFileWhere(query: ListQuery): Record<string, unknown> {
   const { assetId, category, q, unassigned, needsReview } = query;
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { deletedAt: null };
   if (assetId) where.assetId = assetId;
   if (unassigned === "true") where.assetId = null;
   if (category) where.category = category;
   if (needsReview === "true") where.needsReview = true;
   if (q) where.fileName = { contains: q };
   return where;
+}
+
+/** A file that hasn't been moved to Trash; trashed files behave as not found. */
+function findLiveFile(id: string) {
+  return prisma.fileDocument.findFirst({ where: { id, deletedAt: null } });
 }
 
 export default async function fileRoutes(app: FastifyInstance) {
@@ -92,7 +98,7 @@ export default async function fileRoutes(app: FastifyInstance) {
       needsReview?: boolean;
     };
   }>("/api/files/:id", async (req, reply) => {
-    const existing = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const existing = await findLiveFile(req.params.id);
     if (!existing) return reply.code(404).send({ error: "not found" });
     // Whitelist — the body must never be able to set relPath/checksum/etc.
     const { assetId, category, description, revisionLabel, needsReview } = req.body ?? {};
@@ -112,7 +118,7 @@ export default async function fileRoutes(app: FastifyInstance) {
 
   /** Existing folders and file types, for the File Review pickers and Files filter. */
   app.get("/api/files/facets", async () => {
-    const rows = await prisma.fileDocument.findMany({ select: { relPath: true, category: true } });
+    const rows = await prisma.fileDocument.findMany({ where: { deletedAt: null }, select: { relPath: true, category: true } });
     const folders = new Set<string>();
     for (const { relPath } of rows) {
       const parts = relPath.split("/").slice(0, -1);
@@ -153,7 +159,7 @@ export default async function fileRoutes(app: FastifyInstance) {
   }
 
   app.post<{ Params: { id: string }; Body: OrganizeInput }>("/api/files/:id/organize", async (req, reply) => {
-    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const item = await findLiveFile(req.params.id);
     if (!item) return reply.code(404).send({ error: "not found" });
     const body = req.body ?? {};
     try {
@@ -183,7 +189,7 @@ export default async function fileRoutes(app: FastifyInstance) {
 
       const results: { id: string; ok: boolean; relPath?: string; error?: string }[] = [];
       for (const id of ids) {
-        const item = await prisma.fileDocument.findUnique({ where: { id } });
+        const item = await findLiveFile(id);
         if (!item) {
           results.push({ id, ok: false, error: "not found" });
           continue;
@@ -202,7 +208,7 @@ export default async function fileRoutes(app: FastifyInstance) {
 
   /** AI-suggested title (base name only) for a document, from its text or first page. Not stored. */
   app.post<{ Params: { id: string } }>("/api/files/:id/suggest-name", async (req, reply) => {
-    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const item = await findLiveFile(req.params.id);
     if (!item) return reply.code(404).send({ error: "not found" });
     const result = await suggestDocumentName(item.relPath);
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
@@ -210,23 +216,13 @@ export default async function fileRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Permanently deletes the file from the files volume and the archive.
-   * Files have no trash, so this is immediate; the UI asks first.
+   * Moves the file to Trash. It stays on disk (and restorable) until purged
+   * from Trash or the retention window passes — see services/trash.ts.
    */
   app.delete<{ Params: { id: string } }>("/api/files/:id", async (req, reply) => {
-    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const item = await findLiveFile(req.params.id);
     if (!item) return reply.code(404).send({ error: "not found" });
-    try {
-      await fs.unlink(path.join(config.filesRoot, item.relPath));
-    } catch (err) {
-      // Already gone is fine (row is stale); anything else (permissions, NAS
-      // offline) must not silently drop the row while the file is still there.
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        return reply.code(500).send({ error: `Couldn't delete the file: ${(err as Error).message}` });
-      }
-    }
-    await prisma.fileDocument.updateMany({ where: { revisionOfId: item.id }, data: { revisionOfId: null } });
-    await prisma.fileDocument.delete({ where: { id: item.id } });
+    await prisma.fileDocument.update({ where: { id: item.id }, data: { deletedAt: new Date() } });
     await logAction(req, "file.delete", "FileDocument", item.id, { relPath: item.relPath });
     return reply.code(204).send();
   });
@@ -237,11 +233,11 @@ export default async function fileRoutes(app: FastifyInstance) {
    * with no revisions of its own and no revisionOfId is just itself.
    */
   app.get<{ Params: { id: string } }>("/api/files/:id/revisions", async (req, reply) => {
-    const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const doc = await findLiveFile(req.params.id);
     if (!doc) return reply.code(404).send({ error: "not found" });
     const rootId = doc.revisionOfId ?? doc.id;
     const group = await prisma.fileDocument.findMany({
-      where: { OR: [{ id: rootId }, { revisionOfId: rootId }] },
+      where: { deletedAt: null, OR: [{ id: rootId }, { revisionOfId: rootId }] },
       orderBy: { importedAt: "asc" },
     });
     return group;
@@ -251,14 +247,18 @@ export default async function fileRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { rootId?: string } }>(
     "/api/files/:id/link-revision",
     async (req, reply) => {
-      const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+      const doc = await findLiveFile(req.params.id);
       if (!doc) return reply.code(404).send({ error: "not found" });
       if (!req.body.rootId) return reply.code(400).send({ error: "rootId required" });
       if (req.body.rootId === doc.id) return reply.code(400).send({ error: "a document can't be a revision of itself" });
 
-      const target = await prisma.fileDocument.findUnique({ where: { id: req.body.rootId } });
+      const target = await findLiveFile(req.body.rootId);
       if (!target) return reply.code(404).send({ error: "target document not found" });
       const rootId = target.revisionOfId ?? target.id;
+      // Linking a root to one of its own revisions would point it at itself.
+      if (rootId === doc.id) {
+        return reply.code(400).send({ error: "those documents are already in the same revision group" });
+      }
 
       // This doc may already be a root with revisions of its own — reparent
       // those onto the new root too, so the group stays flat.
@@ -278,7 +278,7 @@ export default async function fileRoutes(app: FastifyInstance) {
 
   /** Removes :id from its revision group — it becomes its own standalone document again. */
   app.delete<{ Params: { id: string } }>("/api/files/:id/link-revision", async (req, reply) => {
-    const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const doc = await findLiveFile(req.params.id);
     if (!doc) return reply.code(404).send({ error: "not found" });
     const updated = await prisma.fileDocument.update({ where: { id: doc.id }, data: { revisionOfId: null } });
     await logAction(req, "file.unlink-revision", "FileDocument", doc.id, { fileName: doc.fileName });
@@ -287,7 +287,7 @@ export default async function fileRoutes(app: FastifyInstance) {
 
   /** Manually (re-)runs OCR for one document, regardless of OCR_ENABLED or prior state — useful right after enabling it or improving the source scan quality. */
   app.post<{ Params: { id: string } }>("/api/files/:id/ocr", async (req, reply) => {
-    const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const doc = await findLiveFile(req.params.id);
     if (!doc) return reply.code(404).send({ error: "not found" });
     if (!config.ocrEnabled) return reply.code(400).send({ error: "OCR is not enabled" });
 
@@ -302,10 +302,21 @@ export default async function fileRoutes(app: FastifyInstance) {
     return updated;
   });
 
+  /** Small JPEG preview (PDF first page, image, or a DWG/DXF's embedded preview); 404 if none can be made. */
+  app.get<{ Params: { id: string } }>("/api/files/:id/thumbnail", async (req, reply) => {
+    const item = await findLiveFile(req.params.id);
+    if (!item) return reply.code(404).send();
+    const abs = await fileThumbnail(item);
+    if (!abs) return reply.code(404).send();
+    reply.header("Content-Type", "image/jpeg");
+    reply.header("Cache-Control", "private, max-age=3600");
+    return reply.send(createReadStream(abs));
+  });
+
   // `?inline=1` shows PDFs/images/text in place (File Review preview); every
   // other type, and the default, downloads.
   app.get<{ Params: { id: string }; Querystring: { inline?: string } }>("/api/files/:id/download", async (req, reply) => {
-    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    const item = await findLiveFile(req.params.id);
     if (!item) return reply.code(404).send();
     const abs = path.join(config.filesRoot, item.relPath);
     const mime = mimeForExt(path.extname(item.relPath));

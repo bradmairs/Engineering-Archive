@@ -5,7 +5,14 @@ import type {
   AssetType,
   AuditLogEntry,
   AuthSession,
+  AskResponse,
   AuthUser,
+  Defect,
+  DefectSeverity,
+  DefectStatus,
+  NotificationStatus,
+  StandardsTextSearch,
+  TimelineEvent,
   CsvImportResult,
   DuplicatesResponse,
   FileDocument,
@@ -113,6 +120,7 @@ export const api = {
         tagNames?: string[];
         gpsLat?: number;
         gpsLon?: number;
+        notes?: string | null;
       },
     ) => request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
@@ -162,11 +170,13 @@ export const api = {
 
   trash: {
     list: () => request<TrashResponse>("/trash"),
-    empty: () => request<{ mediaPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
+    empty: () => request<{ mediaPurged: number; assetsPurged: number; filesPurged: number; failed: number }>("/trash", { method: "DELETE" }),
     restoreMedia: (id: string) => request<void>(`/trash/media/${id}/restore`, { method: "POST" }),
     purgeMedia: (id: string) => request<void>(`/trash/media/${id}`, { method: "DELETE" }),
     restoreAsset: (id: string) => request<void>(`/trash/assets/${id}/restore`, { method: "POST" }),
     purgeAsset: (id: string) => request<void>(`/trash/assets/${id}`, { method: "DELETE" }),
+    restoreFile: (id: string) => request<void>(`/trash/files/${id}/restore`, { method: "POST" }),
+    purgeFile: (id: string) => request<void>(`/trash/files/${id}`, { method: "DELETE" }),
   },
 
   shareLinks: {
@@ -233,6 +243,7 @@ export const api = {
       }),
     suggestName: (id: string) => request<{ suggestedName: string }>(`/files/${id}/suggest-name`, { method: "POST" }),
     remove: (id: string) => request<void>(`/files/${id}`, { method: "DELETE" }),
+    thumbnailUrl: (id: string) => `${BASE}/files/${id}/thumbnail`,
     previewUrl: (id: string) => `${BASE}/files/${id}/download?inline=1`,
     update: (
       id: string,
@@ -277,6 +288,35 @@ export const api = {
 
   backup: {
     url: () => `${BASE}/backup`,
+    fullUrl: () => `${BASE}/backup?full=1`,
+  },
+
+  defects: {
+    list: (params: { assetId?: string; mediaItemId?: string; status?: string } = {}) =>
+      request<Defect[]>(`/defects${qs(params)}`),
+    create: (data: {
+      title: string;
+      description?: string | null;
+      severity?: DefectSeverity;
+      status?: DefectStatus;
+      assetId?: string | null;
+      mediaItemId?: string | null;
+    }) => request<Defect>("/defects", { method: "POST", body: JSON.stringify(data) }),
+    update: (
+      id: string,
+      data: Partial<{ title: string; description: string | null; severity: DefectSeverity; status: DefectStatus; assetId: string | null }>,
+    ) => request<Defect>(`/defects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/defects/${id}`, { method: "DELETE" }),
+  },
+
+  timeline: (assetId: string) =>
+    request<{ asset: { id: string; name: string }; events: TimelineEvent[] }>(`/assets/${assetId}/timeline`),
+
+  ask: (question: string) => request<AskResponse>("/ask", { method: "POST", body: JSON.stringify({ question }) }),
+
+  notifications: {
+    status: () => request<NotificationStatus>("/notifications"),
+    test: () => request<{ sent: string[]; errors: string[] }>("/notifications/test", { method: "POST" }),
   },
 
   auditLog: {
@@ -357,18 +397,34 @@ export const api = {
         };
         xhr.send(form);
       }),
+    searchText: (q: string) => request<StandardsTextSearch>(`/standards/search${qs({ q })}`),
+    reindexDocument: (id: string, docId: string) =>
+      request<{ pagesWithText: number }>(`/standards/${id}/documents/${docId}/reindex`, { method: "POST" }),
     documentDownloadUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}`,
     documentViewUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}?inline=1`,
     removeDocument: (id: string, docId: string) =>
       request<void>(`/standards/${id}/documents/${docId}`, { method: "DELETE" }),
   },
 
-  upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
+  upload: async (
+    file: Blob,
+    opts: {
+      assetId?: string;
+      latitude?: number;
+      longitude?: number;
+      notes?: string;
+      clientUploadId?: string;
+      fileName?: string;
+    } = {},
+  ) => {
     const form = new FormData();
-    form.append("file", file);
+    // Fields first: not required by the server any more, but harmless.
     if (opts.assetId) form.append("assetId", opts.assetId);
     if (opts.latitude !== undefined) form.append("latitude", String(opts.latitude));
     if (opts.longitude !== undefined) form.append("longitude", String(opts.longitude));
+    if (opts.notes) form.append("notes", opts.notes);
+    if (opts.clientUploadId) form.append("clientUploadId", opts.clientUploadId);
+    form.append("file", file, opts.fileName ?? (file instanceof File ? file.name : "upload.jpg"));
     const res = await fetch(`${BASE}/upload`, { method: "POST", body: form });
     if (!res.ok) {
       const body = await res.text().catch(() => "");

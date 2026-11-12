@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import Tesseract from "tesseract.js";
 import { config } from "../config.js";
 import { PHOTO_EXTENSIONS } from "../config.js";
@@ -26,7 +27,7 @@ function getLangPath(): string {
   return langPath;
 }
 
-async function ocrImage(imagePath: string): Promise<string> {
+async function ocrImage(imagePath: string | Buffer): Promise<string> {
   const {
     data: { text },
   } = await Tesseract.recognize(imagePath, "eng", { cachePath: CACHE_PATH, langPath: getLangPath(), gzip: true });
@@ -74,7 +75,11 @@ export async function extractOcrText(absPath: string, ext: string): Promise<stri
 
   try {
     if (PHOTO_EXTENSIONS.has(ext)) {
-      const text = await ocrImage(absPath);
+      // Normalise to an upright greyscale PNG first: tesseract can't read
+      // every TIFF/HEIC variant directly, and phone scans are often rotated
+      // via EXIF only.
+      const png = await sharp(absPath, { failOn: "none" }).rotate().greyscale().png().toBuffer();
+      const text = await ocrImage(png);
       return text || null;
     }
 

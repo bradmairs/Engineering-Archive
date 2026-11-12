@@ -15,6 +15,7 @@ export default function StandardsView() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const openDocId = params.get("doc");
+  const openPage = Number(params.get("page")) || null;
 
   const [filter, setFilter] = useState("");
   const [unverifiedOnly, setUnverifiedOnly] = useState(false);
@@ -66,6 +67,7 @@ export default function StandardsView() {
     const next = new URLSearchParams(params);
     if (docId) next.set("doc", docId);
     else next.delete("doc");
+    next.delete("page");
     setParams(next, { replace: false });
     if (docId) window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -233,9 +235,9 @@ export default function StandardsView() {
                 </div>
                 {canPreview(openDoc) ? (
                   <iframe
-                    key={openDoc.id}
+                    key={`${openDoc.id}-${openPage ?? 1}`}
                     title={openDoc.filename}
-                    src={api.standards.documentViewUrl(openDoc.profileId, openDoc.id)}
+                    src={`${api.standards.documentViewUrl(openDoc.profileId, openDoc.id)}${openPage ? `#page=${openPage}` : ""}`}
                     className="h-[80vh] w-full bg-white"
                   />
                 ) : (

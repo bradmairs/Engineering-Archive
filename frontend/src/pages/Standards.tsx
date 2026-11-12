@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import Highlight from "../components/Highlight";
 import type { StandardsLibraryDocument, StandardsProfileSummary } from "../api/types";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
@@ -88,6 +89,8 @@ export default function Standards() {
       ) : (
         <DocumentsList docs={docs} loading={documents.isLoading} q={q} />
       )}
+
+      <TextHits q={q} />
     </div>
   );
 }
@@ -278,5 +281,53 @@ function Badge({ children, tone }: { children: React.ReactNode; tone?: "brand" }
     >
       {children}
     </span>
+  );
+}
+
+/** Page-level matches inside the uploaded standards documents themselves. */
+function TextHits({ q }: { q: string }) {
+  const [debounced, setDebounced] = useState(q);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const enabled = debounced.length >= 3;
+  const { data, isFetching } = useQuery({
+    queryKey: ["standards-text", debounced],
+    queryFn: () => api.standards.searchText(debounced),
+    enabled,
+  });
+  if (!enabled) return null;
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Inside the documents {data ? `(${data.items.length}${data.items.length >= 40 ? "+" : ""})` : ""}
+        {isFetching && <span className="ml-2 font-normal normal-case">searching…</span>}
+      </h2>
+      {data && !data.items.length && (
+        <p className="text-sm text-slate-500">
+          No page contains all of those words.
+          {data.indexedDocuments === 0 && " (No documents have been indexed yet.)"}
+        </p>
+      )}
+      <ul className="space-y-2">
+        {data?.items.map((hit) => (
+          <li key={`${hit.documentId}-${hit.page}`} className="glass rounded-lg px-4 py-3">
+            <Link
+              to={`/standards/${hit.profile.id}?doc=${hit.documentId}&page=${hit.page}`}
+              className="font-medium text-brand-600 hover:underline"
+            >
+              {hit.filename} — page {hit.page}
+              {hit.pageCount ? ` of ${hit.pageCount}` : ""}
+            </Link>
+            <span className="ml-2 text-xs text-slate-500">{hit.profile.name}</span>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              <Highlight text={hit.snippet} />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -11,6 +11,8 @@ export default function Trash() {
     queryClient.invalidateQueries({ queryKey: ["trash"] });
     queryClient.invalidateQueries({ queryKey: ["media"] });
     queryClient.invalidateQueries({ queryKey: ["assets"] });
+    queryClient.invalidateQueries({ queryKey: ["files"] });
+    queryClient.invalidateQueries({ queryKey: ["file-review-queue"] });
     queryClient.invalidateQueries({ queryKey: ["stats"] });
   };
 
@@ -18,6 +20,12 @@ export default function Trash() {
   const purgeMedia = useMutation({ mutationFn: api.trash.purgeMedia, onSuccess: invalidate });
   const restoreAsset = useMutation({ mutationFn: api.trash.restoreAsset, onSuccess: invalidate });
   const purgeAsset = useMutation({ mutationFn: api.trash.purgeAsset, onSuccess: invalidate });
+  const restoreFile = useMutation({ mutationFn: api.trash.restoreFile, onSuccess: invalidate });
+  const purgeFile = useMutation({
+    mutationFn: api.trash.purgeFile,
+    onSuccess: invalidate,
+    onError: (err: Error) => window.alert(err.message),
+  });
   const emptyTrash = useMutation({
     mutationFn: api.trash.empty,
     onSuccess: (result) => {
@@ -29,7 +37,8 @@ export default function Trash() {
 
   const mediaCount = data?.media.length ?? 0;
   const assetCount = data?.assets.length ?? 0;
-  const totalCount = mediaCount + assetCount;
+  const fileCount = data?.files.length ?? 0;
+  const totalCount = mediaCount + assetCount + fileCount;
 
   return (
     <div>
@@ -41,6 +50,7 @@ export default function Trash() {
               const parts = [
                 mediaCount ? `${mediaCount} media item${mediaCount === 1 ? "" : "s"}` : "",
                 assetCount ? `${assetCount} asset${assetCount === 1 ? "" : "s"}` : "",
+                fileCount ? `${fileCount} file${fileCount === 1 ? "" : "s"}` : "",
               ].filter(Boolean);
               if (window.confirm(`Permanently delete everything in the trash (${parts.join(" and ")})? This can't be undone.`)) {
                 emptyTrash.mutate();
@@ -54,7 +64,7 @@ export default function Trash() {
         )}
       </div>
       <p className="mb-4 text-sm text-slate-500">
-        Deleted media and assets stay here for {data?.retentionDays ?? 30} days before being permanently removed,
+        Deleted media, assets and files stay here for {data?.retentionDays ?? 30} days before being permanently removed,
         in case something was deleted by mistake.
       </p>
 
@@ -154,6 +164,60 @@ export default function Trash() {
               </div>
             ) : (
               <p className="text-sm text-slate-500">No deleted assets.</p>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-sm font-semibold text-slate-500">Files ({fileCount})</h2>
+            {fileCount ? (
+              <div className="glass overflow-x-auto rounded-lg">
+                <table className="w-full min-w-[480px] text-sm">
+                  <thead className="bg-slate-100 text-left text-slate-500 dark:bg-slate-900">
+                    <tr>
+                      <th className="px-3 py-2">File</th>
+                      <th className="px-3 py-2">Type</th>
+                      <th className="px-3 py-2">Deleted</th>
+                      <th className="px-3 py-2"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data!.files.map((f) => (
+                      <tr key={f.id} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{f.fileName}</div>
+                          <div className="text-[11px] text-slate-400">{f.relPath}</div>
+                        </td>
+                        <td className="px-3 py-2">{f.category ?? "—"}</td>
+                        <td className="px-3 py-2 text-slate-500">{formatDateTime(f.deletedAt)}</td>
+                        <td className="px-3 py-2 text-right">
+                          <button
+                            onClick={() => restoreFile.mutate(f.id)}
+                            className="mr-3 text-xs text-brand-600 hover:underline"
+                          >
+                            Restore
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Permanently delete "${f.fileName}" from the files volume? This can't be undone.`,
+                                )
+                              ) {
+                                purgeFile.mutate(f.id);
+                              }
+                            }}
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            Delete forever
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No deleted files.</p>
             )}
           </section>
         </div>

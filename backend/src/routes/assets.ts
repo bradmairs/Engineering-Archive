@@ -50,6 +50,49 @@ interface AssetBody {
   serviceAreaGeoJson?: string | null;
 }
 
+type AssetData = Partial<AssetBody>;
+
+/**
+ * Whitelists and type-checks an asset create/update body. Previously the
+ * raw body went straight to Prisma, so a missing name (or an empty body)
+ * surfaced as a 500, and unexpected keys reached the query.
+ */
+export function parseAssetBody(body: unknown, requireName: boolean): { data: AssetData } | { error: string } {
+  if (body === null || body === undefined) body = {};
+  if (typeof body !== "object" || Array.isArray(body)) return { error: "body must be a JSON object" };
+  const b = body as Record<string, unknown>;
+  const data: AssetData = {};
+
+  if (b.name !== undefined || requireName) {
+    if (typeof b.name !== "string" || !b.name.trim()) return { error: "name is required" };
+    data.name = b.name.trim().slice(0, 200);
+  }
+  for (const key of ["assetTypeId", "description", "address", "parentId", "serviceAreaGeoJson"] as const) {
+    if (b[key] === undefined) continue;
+    if (b[key] !== null && typeof b[key] !== "string") return { error: `${key} must be a string or null` };
+    data[key] = (b[key] as string | null) || null;
+  }
+  for (const key of ["lat", "lon", "inspectionIntervalDays"] as const) {
+    if (b[key] === undefined) continue;
+    if (b[key] === null) {
+      data[key] = null;
+      continue;
+    }
+    const n = Number(b[key]);
+    if (!Number.isFinite(n)) return { error: `${key} must be a number or null` };
+    data[key] = n;
+  }
+  if (data.lat != null && (data.lat < -90 || data.lat > 90)) return { error: "lat must be between -90 and 90" };
+  if (data.lon != null && (data.lon < -180 || data.lon > 180)) return { error: "lon must be between -180 and 180" };
+  if (
+    data.inspectionIntervalDays != null &&
+    (data.inspectionIntervalDays < 1 || !Number.isInteger(data.inspectionIntervalDays))
+  ) {
+    return { error: "inspectionIntervalDays must be a positive whole number" };
+  }
+  return { data };
+}
+
 export default async function assetRoutes(app: FastifyInstance) {
   app.get("/api/assets", async (req) => {
     const { assetTypeId } = req.query as { assetTypeId?: string };
@@ -57,7 +100,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       where: { deletedAt: null, ...(assetTypeId ? { assetTypeId } : {}) },
       include: {
         assetType: true,
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true, children: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } }, children: true } },
       },
       orderBy: { name: "asc" },
     });
@@ -160,7 +203,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       include: {
         assetType: true,
         parent: { select: { name: true } },
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } } },
       },
       orderBy: { name: "asc" },
     });
@@ -195,7 +238,9 @@ export default async function assetRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Body: AssetBody }>("/api/assets", async (req, reply) => {
-    const asset = await prisma.asset.create({ data: req.body });
+    const parsed = parseAssetBody(req.body, true);
+    if ("error" in parsed) return reply.code(400).send({ error: parsed.error });
+    const asset = await prisma.asset.create({ data: { ...parsed.data, name: parsed.data.name! } });
     await logAction(req, "asset.create", "Asset", asset.id, { name: asset.name });
     return reply.code(201).send(asset);
   });
@@ -205,8 +250,10 @@ export default async function assetRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
       if (!asset) return reply.code(404).send({ error: "not found" });
-      const updated = await prisma.asset.update({ where: { id: req.params.id }, data: req.body });
-      await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes: req.body });
+      const parsed = parseAssetBody(req.body, false);
+      if ("error" in parsed) return reply.code(400).send({ error: parsed.error });
+      const updated = await prisma.asset.update({ where: { id: req.params.id }, data: parsed.data });
+      await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes: parsed.data });
       return updated;
     },
   );
@@ -241,7 +288,7 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/assets/:id/export", async (req, reply) => {
     const asset = await prisma.asset.findUnique({
       where: { id: req.params.id },
-      include: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true },
+      include: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } },
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
 

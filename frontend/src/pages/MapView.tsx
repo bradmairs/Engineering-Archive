@@ -7,13 +7,14 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
-import { useEffect, useMemo } from "react";
-import { GeoJSON as GeoJsonLayer, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { useEffect, useMemo, useState } from "react";
+import { CircleMarker, GeoJSON as GeoJsonLayer, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import { Link } from "react-router-dom";
 import type { Asset, MediaGeoItem } from "../api/types";
 import { api } from "../api/client";
 import { useAuth } from "../lib/AuthContext";
+import { SEVERITY_COLOR } from "../lib/defects";
 import { formatDate } from "../lib/format";
 
 /** Best-effort GeoJSON parse for Asset.serviceAreaGeoJson — invalid/malformed text is just skipped, never thrown. */
@@ -82,6 +83,12 @@ export default function MapView() {
     queryKey: ["assets"],
     queryFn: () => api.assets.list(),
   });
+  const [showDefects, setShowDefects] = useState(true);
+  const { data: defects } = useQuery({
+    queryKey: ["defects", { status: "open,monitoring" }],
+    queryFn: () => api.defects.list({ status: "open,monitoring" }),
+  });
+  const locatedDefects = (defects ?? []).filter((d) => d.lat != null && d.lon != null);
   const { data: geoMedia, isLoading: mediaLoading } = useQuery({
     queryKey: ["media", "geo"],
     queryFn: () => api.media.geo(),
@@ -129,7 +136,15 @@ export default function MapView() {
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold">Map</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">Map</h1>
+        {locatedDefects.length > 0 && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showDefects} onChange={(e) => setShowDefects(e.target.checked)} />
+            Show {locatedDefects.length} unresolved defect{locatedDefects.length === 1 ? "" : "s"}
+          </label>
+        )}
+      </div>
       {isLoading ? (
         <p className="text-slate-500">Loading…</p>
       ) : positions.length === 0 ? (
@@ -215,6 +230,29 @@ export default function MapView() {
                 </Marker>
               ))}
             </MarkerClusterGroup>
+            {showDefects &&
+              locatedDefects.map((d) => (
+                <CircleMarker
+                  key={d.id}
+                  center={[d.lat!, d.lon!]}
+                  radius={9}
+                  pathOptions={{ color: "#fff", weight: 2, fillColor: SEVERITY_COLOR[d.severity], fillOpacity: 0.95 }}
+                >
+                  <Popup>
+                    <div className="text-sm">
+                      <div className="text-[10px] font-semibold uppercase" style={{ color: SEVERITY_COLOR[d.severity] }}>
+                        {d.severity} · {d.status}
+                      </div>
+                      <div className="font-medium">{d.title}</div>
+                      {d.asset && (
+                        <Link to={`/assets/${d.asset.id}`} className="text-xs text-brand-600 hover:underline">
+                          {d.asset.name} →
+                        </Link>
+                      )}
+                    </div>
+                  </Popup>
+                </CircleMarker>
+              ))}
           </MapContainer>
         </div>
       )}

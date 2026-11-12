@@ -7,7 +7,8 @@ export interface WalkedFile {
   stat: { size: number; mtime: Date };
 }
 
-const SKIP_NAMES = new Set([".DS_Store", "Thumbs.db", "@eaDir", ".Trashes", "$RECYCLE.BIN"]);
+// ".incoming" holds in-progress phone uploads (routes/upload.ts) — never scan half-written files.
+const SKIP_NAMES = new Set([".DS_Store", "Thumbs.db", "@eaDir", ".Trashes", "$RECYCLE.BIN", ".incoming"]);
 
 export async function* walk(root: string, dir = root): AsyncGenerator<WalkedFile> {
   let entries;

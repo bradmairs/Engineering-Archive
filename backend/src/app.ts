@@ -5,6 +5,10 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import { config } from "./config.js";
 import apiKeyRoutes from "./routes/apiKeys.js";
+import notificationRoutes from "./routes/notifications.js";
+import askRoutes from "./routes/ask.js";
+import timelineRoutes from "./routes/timeline.js";
+import defectRoutes from "./routes/defects.js";
 import assetRoutes from "./routes/assets.js";
 import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
@@ -75,6 +79,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(reportRoutes);
     await protectedApp.register(uploadRoutes);
     await protectedApp.register(standardsRoutes);
+    await protectedApp.register(defectRoutes);
+    await protectedApp.register(timelineRoutes);
+    await protectedApp.register(askRoutes);
 
     // Admin-only, regardless of HTTP method — these expose or manage things
     // (other people's logins, security-sensitive audit history, integration
@@ -88,6 +95,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await adminApp.register(backupRoutes);
       await adminApp.register(trashRoutes);
       await adminApp.register(shareLinkRoutes);
+      await adminApp.register(notificationRoutes);
     });
   });
 

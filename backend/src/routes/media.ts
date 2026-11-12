@@ -211,9 +211,13 @@ export default async function mediaRoutes(app: FastifyInstance) {
       tagNames?: string[];
       gpsLat?: number;
       gpsLon?: number;
+      notes?: string | null;
     };
   }>("/api/media/:id", async (req, reply) => {
-    const { assetId, needsReview, tagNames, gpsLat, gpsLon } = req.body;
+    const { assetId, needsReview, tagNames, gpsLat, gpsLon, notes } = req.body;
+    if (notes !== undefined && notes !== null && typeof notes !== "string") {
+      return reply.code(400).send({ error: "notes must be a string or null" });
+    }
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send({ error: "not found" });
 
@@ -234,6 +238,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
       data: {
         ...(assetId !== undefined ? { assetId } : {}),
         ...(needsReview !== undefined ? { needsReview } : {}),
+        ...(notes !== undefined ? { notes: notes?.trim().slice(0, 4000) || null } : {}),
         ...(movingPin
           ? { gpsLat, gpsLon, locationName: geo?.locationName ?? null, address: geo?.address ?? null }
           : {}),

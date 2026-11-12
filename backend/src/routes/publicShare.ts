@@ -51,7 +51,10 @@ export default async function publicShareRoutes(app: FastifyInstance) {
           orderBy: { capturedAt: "desc" },
           select: { id: true, fileName: true, kind: true, capturedAt: true, thumbnailPath: true },
         },
-        fileDocuments: { select: { id: true, fileName: true, category: true, fileSize: true } },
+        fileDocuments: {
+          where: { deletedAt: null },
+          select: { id: true, fileName: true, category: true, fileSize: true },
+        },
       },
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "This link is invalid or has expired." });
@@ -144,7 +147,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
       const link = await loadLink(req.params.token);
       if (!link || link.kind !== "asset") return reply.code(404).send();
       const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.fileId } });
-      if (!doc || doc.assetId !== link.assetId) return reply.code(404).send();
+      if (!doc || doc.deletedAt || doc.assetId !== link.assetId) return reply.code(404).send();
 
       reply.header("Content-Type", mimeForExt(path.extname(doc.relPath)));
       reply.header("Content-Disposition", contentDisposition("attachment", doc.fileName));

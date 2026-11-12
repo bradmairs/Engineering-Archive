@@ -4,6 +4,7 @@ import type { Role } from "../api/types";
 
 const links = [
   { to: "/", label: "Dashboard", end: true },
+  { to: "/ask", label: "Ask" },
   { to: "/gallery", label: "Gallery" },
   { to: "/map", label: "Map" },
   { to: "/review", label: "Media Review", adminOnly: true },
@@ -12,6 +13,7 @@ const links = [
   { to: "/assets", label: "Assets" },
   { to: "/files", label: "Files" },
   { to: "/standards", label: "Standards" },
+  { to: "/defects", label: "Defects" },
   { to: "/duplicates", label: "Duplicates" },
   { to: "/integrations", label: "Integrations", adminOnly: true },
   { to: "/users", label: "Users", adminOnly: true },
