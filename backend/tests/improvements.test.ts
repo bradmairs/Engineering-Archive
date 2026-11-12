@@ -145,6 +145,26 @@ describe("standards text search", () => {
   });
 });
 
+describe("ranked standards retrieval for questions", () => {
+  it("ranks the page with the rare words and the phrase above pages with only common words", async () => {
+    const { rankStandardsPages } = await import("../src/services/standardsSearch.js");
+    const profile = await prisma.standardsProfile.create({ data: { slug: "mrwa", name: "MRWA" } });
+    const doc = await prisma.standardsDocument.create({
+      data: { profileId: profile.id, filename: "W-200.pdf", storagePath: "x/W.pdf", fileSize: 1, textExtractedAt: new Date() },
+    });
+    await prisma.standardsDocumentPage.createMany({
+      data: [
+        { documentId: doc.id, page: 1, text: "Water mains water services water meters water quality under roads." },
+        { documentId: doc.id, page: 2, text: "Water main valves and hydrants." },
+        { documentId: doc.id, page: 3, text: "Table 202-A trench dimensions: Minimum Cover (C) 750 mm under roads for water mains." },
+      ],
+    });
+    const hits = await rankStandardsPages("What is the minimum cover for water mains under roads?", ["water", "main"]);
+    expect(hits[0].page).toBe(3);
+    expect(hits[0].snippet.toLowerCase()).toContain("[[minimum cover]]");
+  });
+});
+
 describe("ask the archive (AI off: keyword fallback)", () => {
   it("searches photos, files and defects by the question's words", async () => {
     await prisma.mediaItem.create({

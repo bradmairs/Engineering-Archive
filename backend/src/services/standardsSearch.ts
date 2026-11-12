@@ -53,3 +53,62 @@ export async function searchStandardsText(query: string, limit = 40) {
 
   return { query, terms, items, indexedDocuments };
 }
+
+/**
+ * Relevance-ranked page search for natural-language questions (Ask the
+ * archive). Unlike searchStandardsText it doesn't require every word: each
+ * page is scored by the words it contains, weighted by rarity across all
+ * pages (so "minimum" or "cover" count for more than "water", which is on
+ * nearly every page), plus a bonus for consecutive word pairs from the
+ * question appearing together ("minimum cover").
+ */
+export async function rankStandardsPages(question: string, extraTerms: string[] = [], limit = 8) {
+  const words = searchTerms(question).flatMap((t) => t.split(/\s+/));
+  const terms = [...new Set([...words, ...extraTerms.flatMap((t) => searchTerms(t))])].filter((t) => t.length > 2);
+  if (!terms.length) return [] as StandardsTextHit[];
+  const phrases = words.slice(1).map((w, i) => `${words[i]} ${w}`);
+
+  const [pages, total] = await Promise.all([
+    prisma.standardsDocumentPage.findMany({
+      where: { OR: terms.map((t) => ({ text: { contains: t } })) },
+      take: 3000,
+      include: {
+        document: { select: { id: true, filename: true, pageCount: true, profile: { select: { id: true, slug: true, name: true } } } },
+      },
+    }),
+    prisma.standardsDocumentPage.count(),
+  ]);
+  if (!pages.length) return [];
+
+  const lowered = pages.map((p) => p.text.toLowerCase().replace(/\s+/g, " "));
+  const idf = new Map(
+    terms.map((t) => {
+      const df = lowered.filter((text) => text.includes(t)).length;
+      return [t, Math.log(1 + total / (1 + df))];
+    }),
+  );
+
+  return pages
+    .map((p, i) => {
+      const text = lowered[i];
+      let score = 0;
+      for (const t of terms) {
+        const hits = Math.min(text.split(t).length - 1, 5);
+        if (hits) score += idf.get(t)! * (1 + Math.log(hits));
+      }
+      for (const phrase of phrases) if (text.includes(phrase)) score += 3;
+      return { p, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ p, score }) => ({
+      documentId: p.document.id,
+      filename: p.document.filename,
+      page: p.page,
+      pageCount: p.document.pageCount,
+      snippet: snippet(p.text, [...phrases.filter((ph) => lowered[pages.indexOf(p)].includes(ph)), ...terms]),
+      score: Math.round(score * 10) / 10,
+      profile: p.document.profile,
+    }));
+}

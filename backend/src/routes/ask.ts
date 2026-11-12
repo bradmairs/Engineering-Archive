@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { askOllama } from "../services/aiAnalysis.js";
-import { searchStandardsText } from "../services/standardsSearch.js";
+import { rankStandardsPages } from "../services/standardsSearch.js";
 import { scoreText, searchTerms, snippet } from "../utils/searchText.js";
 
 type Kind = "photo" | "video" | "file" | "standard" | "defect";
@@ -177,12 +177,8 @@ export default async function askRoutes(app: FastifyInstance) {
             take: 100,
           })
         : [],
-      wants("standard") && plan.keywords.length && !assetIds
-        ? searchStandardsText(plan.keywords.join(" "), 8).then(async (r) =>
-            r.items.length || plan.keywords.length < 2
-              ? r.items
-              : (await searchStandardsText(plan.keywords.slice(0, 2).join(" "), 8)).items,
-          )
+      wants("standard") && !assetIds
+        ? rankStandardsPages(question, plan.keywords, 8)
         : Promise.resolve([]),
     ]);
 
