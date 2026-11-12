@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./api/client";
 import NavBar from "./components/NavBar";
+import OfflineSync from "./components/OfflineSync";
 import { AuthProvider, RequireAdmin } from "./lib/AuthContext";
 // Login and Share are on the unauthenticated critical path (first paint
 // before we even know if there's a session) — loaded eagerly. Every
@@ -36,6 +37,43 @@ const Trash = lazy(() => import("./pages/Trash"));
 const Upload = lazy(() => import("./pages/Upload"));
 const Users = lazy(() => import("./pages/Users"));
 
+const CACHED_USER_KEY = "ea.lastUser";
+
+function forgetCachedUser() {
+  try {
+    localStorage.removeItem(CACHED_USER_KEY);
+  } catch {
+    // storage unavailable — nothing to forget
+  }
+}
+
+/**
+ * Who's logged in. With no connection at all (a site visit with no signal),
+ * fall back to the last signed-in user so the app still opens and photos can
+ * be queued; the server still checks the real session when they upload.
+ */
+async function loadMe() {
+  try {
+    const me = await api.auth.me();
+    try {
+      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(me));
+    } catch {
+      // storage unavailable — offline start just won't work
+    }
+    return me;
+  } catch (err) {
+    if (err instanceof TypeError || !navigator.onLine) {
+      try {
+        const cached = localStorage.getItem(CACHED_USER_KEY);
+        if (cached) return JSON.parse(cached) as Awaited<ReturnType<typeof api.auth.me>>;
+      } catch {
+        // fall through to the login page
+      }
+    }
+    throw err;
+  }
+}
+
 export default function App() {
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -45,7 +83,7 @@ export default function App() {
     data: me,
     isLoading,
     refetch,
-  } = useQuery({ queryKey: ["auth", "me"], queryFn: api.auth.me, retry: false, enabled: !isPublicShareRoute });
+  } = useQuery({ queryKey: ["auth", "me"], queryFn: loadMe, retry: false, enabled: !isPublicShareRoute });
 
   // A guest share link needs no login at all — render it standalone,
   // before the auth check below (which would otherwise bounce them to Login).
@@ -65,6 +103,7 @@ export default function App() {
 
   async function logout() {
     await api.auth.logout();
+    forgetCachedUser();
     queryClient.clear();
     refetch();
   }
@@ -73,6 +112,7 @@ export default function App() {
     <AuthProvider user={me}>
       <div className="min-h-screen">
         <NavBar username={me.username} role={me.role} onLogout={logout} />
+        <OfflineSync />
         <main className="mx-auto max-w-7xl px-4 py-6">
           <Suspense fallback={<p className="text-slate-500">Loading…</p>}>
             <Routes>
