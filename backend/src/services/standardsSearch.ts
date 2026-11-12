@@ -62,10 +62,14 @@ export async function searchStandardsText(query: string, limit = 40) {
  * nearly every page), plus a bonus for consecutive word pairs from the
  * question appearing together ("minimum cover").
  */
-export async function rankStandardsPages(question: string, extraTerms: string[] = [], limit = 8) {
+export async function rankStandardsPages(
+  question: string,
+  extraTerms: string[] = [],
+  limit = 8,
+): Promise<(StandardsTextHit & { context: string })[]> {
   const words = searchTerms(question).flatMap((t) => t.split(/\s+/));
   const terms = [...new Set([...words, ...extraTerms.flatMap((t) => searchTerms(t))])].filter((t) => t.length > 2);
-  if (!terms.length) return [] as StandardsTextHit[];
+  if (!terms.length) return [];
   const phrases = words.slice(1).map((w, i) => `${words[i]} ${w}`);
 
   const [pages, total] = await Promise.all([
@@ -108,6 +112,9 @@ export async function rankStandardsPages(question: string, extraTerms: string[] 
       page: p.page,
       pageCount: p.document.pageCount,
       snippet: snippet(p.text, [...phrases.filter((ph) => lowered[pages.indexOf(p)].includes(ph)), ...terms]),
+      // A much longer excerpt for the AI answer: table values sit well away
+      // from the heading words that matched.
+      context: snippet(p.text, [...phrases.filter((ph) => lowered[pages.indexOf(p)].includes(ph)), ...terms], 900).replace(/\[\[|\]\]/g, ""),
       score: Math.round(score * 10) / 10,
       profile: p.document.profile,
     }));

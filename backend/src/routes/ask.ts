@@ -220,15 +220,17 @@ export default async function askRoutes(app: FastifyInstance) {
     const total = media.length + files.length + standards.length + defects.length;
     if (plan.usedAi && total) {
       const sources = [
-        ...standards.slice(0, 5).map((s) => `Standard "${s.profile.name}", ${s.filename} page ${s.page}: ${s.snippet.replace(/\[\[|\]\]/g, "")}`),
+        ...standards
+          .slice(0, 4)
+          .map((s, i) => `Standard "${s.profile.name}", ${s.filename} page ${s.page}: ${i < 3 ? s.context : s.snippet.replace(/\[\[|\]\]/g, "")}`),
         ...media.slice(0, 8).map((m) => `${m.kind === "VIDEO" ? "Video" : "Photo"} ${m.fileName}${m.asset ? ` (asset ${m.asset.name})` : ""}${m.capturedAt ? `, ${m.capturedAt.toISOString().slice(0, 10)}` : ""}: ${m.description ?? ""}`),
         ...files.slice(0, 5).map((f) => `Document ${f.fileName}${f.asset ? ` (asset ${f.asset.name})` : ""}: ${(f.snippet ?? "").replace(/\[\[|\]\]/g, "")}`),
         ...defects.slice(0, 5).map((d) => `Defect "${d.title}" (${d.severity}, ${d.status})${d.asset ? ` on ${d.asset.name}` : ""}`),
       ];
       answer = await askOllama(
-        `Answer the question in 2-4 plain sentences using ONLY the archive results below. Mention specific ` +
-          `items (file names, standard and page) where useful. If the results don't answer it, say what was ` +
-          `found instead. No preamble.\n\nQuestion: ${question}\n\nResults:\n${sources.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
+        `Answer the question in 2-4 plain sentences using ONLY the archive results below (standards excerpts ` +
+          `are flattened text from tables, so read values carefully). Quote the specific number or requirement ` +
+          `and cite the document and page. If the results don't answer it, say what was found instead. No preamble.\n\nQuestion: ${question}\n\nResults:\n${sources.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
         [],
         60_000,
       );
@@ -242,7 +244,7 @@ export default async function askRoutes(app: FastifyInstance) {
       answer,
       media,
       files,
-      standards,
+      standards: standards.map(({ context: _context, ...hit }) => hit),
       defects,
     };
   });
