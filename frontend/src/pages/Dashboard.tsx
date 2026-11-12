@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { type FormEvent, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import ScanButton from "../components/ScanButton";
 import { formatBytes, formatDate } from "../lib/format";
@@ -41,6 +42,16 @@ export default function Dashboard() {
   const { data: stats, isLoading } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const { data: recentScans } = useQuery({ queryKey: ["scan-runs"], queryFn: api.scan.recent });
   const { data: storage } = useQuery({ queryKey: ["stats", "storage"], queryFn: api.stats.storage });
+  const navigate = useNavigate();
+  const [question, setQuestion] = useState("");
+  const { data: openDefects } = useQuery({
+    queryKey: ["defects", { status: "open,monitoring" }],
+    queryFn: () => api.defects.list({ status: "open,monitoring" }),
+  });
+  function ask(e: FormEvent) {
+    e.preventDefault();
+    if (question.trim().length >= 3) navigate(`/ask?q=${encodeURIComponent(question.trim())}`);
+  }
   const { data: inspectionsDue } = useQuery({
     queryKey: ["assets", "inspections-due"],
     queryFn: api.assets.inspectionsDue,
@@ -56,6 +67,18 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <form onSubmit={ask} className="flex gap-2">
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="Ask the archive — e.g. photos of corroded valves, or minimum cover under roads"
+          className="glass min-w-0 flex-1 rounded-full px-4 py-2 text-sm"
+        />
+        <button type="submit" disabled={question.trim().length < 3} className="btn-primary">
+          Ask
+        </button>
+      </form>
+
       {isLoading || !stats ? (
         <p className="text-slate-500">Loading…</p>
       ) : (
@@ -68,6 +91,7 @@ export default function Dashboard() {
             <StatCard label="Assets" value={stats.totalAssets} to="/assets" />
             <StatCard label="Files" value={stats.totalFiles} to="/files" />
             <StatCard label="Files to review" value={stats.filesNeedReview} to="/file-review" />
+            <StatCard label="Open defects" value={openDefects?.length ?? "—"} to="/defects" />
             {stats.aiEnabled && (
               <StatCard label="AI-analyzed" value={stats.aiAnalyzed} to="/gallery?needsReview=true" />
             )}

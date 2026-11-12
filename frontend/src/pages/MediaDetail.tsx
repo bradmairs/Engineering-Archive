@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import DefectsPanel from "../components/DefectsPanel";
 import { api } from "../api/client";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDateTime } from "../lib/format";
@@ -43,6 +44,7 @@ export default function MediaDetail() {
     onError: (err: Error) => window.alert(err.message),
   });
 
+  const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const [customName, setCustomName] = useState("");
   const rename = useMutation({
     mutationFn: (name: string) => api.media.rename(id!, name),
@@ -110,6 +112,40 @@ export default function MediaDetail() {
             )}
             {item.address && <Row label="Location" value={item.address} />}
           </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500">Field notes</label>
+            {isAdmin ? (
+              <>
+                <textarea
+                  value={notesDraft ?? item.notes ?? ""}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  rows={2}
+                  placeholder="What was observed on site…"
+                  className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                />
+                {notesDraft !== null && notesDraft !== (item.notes ?? "") && (
+                  <button
+                    onClick={() => update.mutate({ notes: notesDraft.trim() || null }, { onSuccess: () => setNotesDraft(null) })}
+                    disabled={update.isPending}
+                    className="mt-1 text-xs text-brand-600 hover:underline"
+                  >
+                    Save notes
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-sm">{item.notes || <span className="text-slate-400">None</span>}</p>
+            )}
+          </div>
+
+          {item.kind === "PHOTO" && <DefectsPanel mediaItemId={item.id} />}
+
+          {item.kind === "PHOTO" && item.assetId && (
+            <Link to={`/compare?a=${item.id}`} className="btn-secondary w-full">
+              Compare with another photo of this asset
+            </Link>
+          )}
 
           <div className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm dark:border-violet-900 dark:bg-violet-950/30">
             <div className="mb-2 flex items-center justify-between">

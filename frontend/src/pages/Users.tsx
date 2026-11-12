@@ -109,8 +109,11 @@ export default function Users() {
           <Link to="/audit-log" className="text-sm text-brand-600 hover:underline">
             View audit log →
           </Link>
-          <a href={api.backup.url()} className="text-sm text-brand-600 hover:underline">
-            Download database backup →
+          <a href={api.backup.fullUrl()} className="text-sm text-brand-600 hover:underline">
+            Download full backup (database + reports + standards documents) →
+          </a>
+          <a href={api.backup.url()} className="text-xs text-slate-500 hover:underline">
+            database only
           </a>
         </div>
       </div>

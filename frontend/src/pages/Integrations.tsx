@@ -36,6 +36,8 @@ export default function Integrations() {
     <div className="space-y-8">
       <h1 className="text-xl font-semibold">Integrations</h1>
 
+      <NotificationsCard />
+
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-4">
           <div className="glass overflow-x-auto rounded-lg">
@@ -200,6 +202,44 @@ export default function Integrations() {
           </form>
         </div>
       </div>
+    </div>
+  );
+}
+
+function NotificationsCard() {
+  const { data } = useQuery({ queryKey: ["notifications"], queryFn: api.notifications.status });
+  const test = useMutation({ mutationFn: api.notifications.test });
+  const configured = data && (data.channels.ntfy || data.channels.webhook);
+  return (
+    <div className="glass rounded-lg p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Review notifications</h2>
+          <p className="text-slate-500">
+            After each scan, new photos, videos or files that need review trigger one summary alert.
+          </p>
+        </div>
+        {configured && (
+          <button onClick={() => test.mutate()} disabled={test.isPending} className="btn-secondary">
+            {test.isPending ? "Sending…" : "Send test"}
+          </button>
+        )}
+      </div>
+      {data && (
+        <p className="mt-2">
+          ntfy push: <strong>{data.channels.ntfy ? "on" : "off"}</strong> · Webhook:{" "}
+          <strong>{data.channels.webhook ? "on" : "off"}</strong>
+          {data.lastCheckedAt && <span className="text-slate-500"> · last checked {new Date(data.lastCheckedAt).toLocaleString()}</span>}
+        </p>
+      )}
+      {!configured && data && (
+        <p className="mt-1 text-xs text-slate-500">
+          Turn on by setting <code>NTFY_BASE_URL</code> + <code>NTFY_TOPIC</code> (optionally <code>NTFY_TOKEN</code>) and/or{" "}
+          <code>NOTIFY_WEBHOOK_URL</code> in the server&apos;s <code>.env</code>, then restart.
+        </p>
+      )}
+      {test.isSuccess && <p className="mt-1 text-xs text-emerald-600">Sent via {test.data.sent.join(" and ")}.</p>}
+      {test.isError && <p className="mt-1 text-xs text-red-600">{(test.error as Error).message}</p>}
     </div>
   );
 }

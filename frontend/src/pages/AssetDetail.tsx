@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
+import AssetTimeline from "../components/AssetTimeline";
+import DefectsPanel from "../components/DefectsPanel";
+import FileThumb from "../components/FileThumb";
 import MediaCard from "../components/MediaCard";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
@@ -165,6 +168,18 @@ export default function AssetDetail() {
         </div>
       </div>
 
+      <div className="mb-8 grid gap-4 lg:grid-cols-[1fr_380px]">
+        <section className="glass rounded-lg p-4">
+          <h2 className="mb-3 text-sm font-semibold">Timeline</h2>
+          <div className="max-h-[32rem] overflow-y-auto pr-1">
+            <AssetTimeline assetId={asset.id} />
+          </div>
+        </section>
+        <div>
+          <DefectsPanel assetId={asset.id} />
+        </div>
+      </div>
+
       <section className="glass mb-8 rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Site visit report</h2>
         {isAdmin && (
@@ -280,9 +295,12 @@ export default function AssetDetail() {
                 {files.items.map((f) => (
                   <tr key={f.id} className="border-t border-slate-100 dark:border-slate-800">
                     <td className="px-3 py-2">
-                      <a href={api.files.downloadUrl(f.id)} className="text-brand-600 hover:underline">
-                        {f.fileName}
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <FileThumb id={f.id} fileName={f.fileName} category={f.category} className="h-10 w-10" />
+                        <a href={api.files.downloadUrl(f.id)} className="text-brand-600 hover:underline">
+                          {f.fileName}
+                        </a>
+                      </div>
                     </td>
                     <td className="px-3 py-2">{f.category}</td>
                     <td className="px-3 py-2">{formatBytes(f.fileSize)}</td>
