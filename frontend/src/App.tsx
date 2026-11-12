@@ -13,6 +13,9 @@ import Login from "./pages/Login";
 import Share from "./pages/Share";
 
 const Account = lazy(() => import("./pages/Account"));
+const Ask = lazy(() => import("./pages/Ask"));
+const Compare = lazy(() => import("./pages/Compare"));
+const Defects = lazy(() => import("./pages/Defects"));
 const AssetDetail = lazy(() => import("./pages/AssetDetail"));
 const Assets = lazy(() => import("./pages/Assets"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
@@ -75,6 +78,9 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/gallery" element={<Gallery />} />
+              <Route path="/ask" element={<Ask />} />
+              <Route path="/defects" element={<Defects />} />
+              <Route path="/compare" element={<Compare />} />
               <Route path="/map" element={<MapView />} />
               <Route
                 path="/review"
