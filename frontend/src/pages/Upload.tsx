@@ -42,7 +42,10 @@ export default function Upload() {
       }
       return list;
     },
-    placeholderData: cachedAssets,
+    // Seed from the device's copy (so the picker works with no signal), but
+    // treat it as stale so it's refreshed whenever there is a connection.
+    initialData: cachedAssets,
+    initialDataUpdatedAt: 0,
     retry: false,
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -91,6 +94,9 @@ export default function Upload() {
   }
 
   const uploadAll = useMutation({
+    // React Query pauses mutations while the browser reports being offline;
+    // this one must run anyway — offline is exactly when it saves to the device.
+    networkMode: "always",
     mutationFn: async () => {
       let count = 0;
       let offline = 0;
