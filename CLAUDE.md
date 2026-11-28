@@ -1,19 +1,10 @@
 # Siris Engineering Archive
 
-## Versioning & release policy
+## Versions and shipping (Brad's standing instructions)
 
-Current shipped version: **1.0.0** (`backend/package.json`, `frontend/package.json`, and `backend/src/routes/openapi.ts`'s `info.version` — keep all three in sync).
-
-For every change that ships after this:
-
-- Bump the **patch** version (`1.0.0` → `1.0.1`) for small/low-risk changes: bug fixes, copy/UI tweaks, a single small endpoint, dependency bumps, docs-only changes.
-- Bump the **minor** version (`1.0.1` → `1.1.0`) for significant/larger changes: a new feature area, a new data model, a new external API surface, a notable UI addition, or any PR touching many files.
-- Use judgment on borderline cases; when genuinely unsure, prefer the larger (minor) bump.
-- Reset the patch component to `0` on every minor bump (standard semver).
-
-Workflow: bump the version as part of the same PR as the change (not a separate PR), commit, push, and open the PR against `main`. Apply the usual engineering bar first (typecheck/build clean, tested) before asking to merge.
-
-Note: this session's git credentials can push branches and merge PRs via the GitHub API, but a direct `git push` of a tag ref (e.g. `v1.0.0`) gets a clean 403 — tag/release creation needs to be done separately (by the user, or via GitHub's "Draft a new release" UI) if a git tag is wanted alongside the version bump.
+- **Bump the version in every pull request.** Versions are **Section.Feature.Fix** (e.g. 2.6.1), the same rule as SirisOS and SirisAI: `scripts/bump-version.sh fix` (+0.0.1) for a fix or minor change; `scripts/bump-version.sh feature` (+0.1.0) for a new feature or a bigger upgrade; `scripts/bump-version.sh section` (+1.0.0) only for a significant new section. Fill in the `docs/releases/<version>.md` it starts. If CI's version check says main has moved on, run `scripts/bump-version.sh rebase`. See [docs/releases.md](docs/releases.md).
+- Merging a `VERSION` change tags `v<version>` and publishes the GitHub release by itself.
+- **Merge and deploy automatically**: open the pull request, wait for CI to go green, merge it (squash) and deploy, without being asked. Never merge red.
 
 ## Siris: record what you build (Brad's standing instruction)
 
