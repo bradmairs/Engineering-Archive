@@ -91,6 +91,7 @@ export interface Asset {
   inspectionIntervalDays: number | null;
   lastInspectedAt: string | null;
   serviceAreaGeoJson: string | null;
+  parent?: { id: string; name: string } | null;
   _count?: { mediaItems: number; fileDocuments: number; children: number };
 }
 

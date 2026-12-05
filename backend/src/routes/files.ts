@@ -86,8 +86,8 @@ export default async function fileRoutes(app: FastifyInstance) {
     Params: { id: string };
     Body: {
       assetId?: string | null;
-      category?: string;
-      description?: string;
+      category?: string | null;
+      description?: string | null;
       revisionLabel?: string | null;
       needsReview?: boolean;
     };
@@ -95,11 +95,20 @@ export default async function fileRoutes(app: FastifyInstance) {
     const existing = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!existing) return reply.code(404).send({ error: "not found" });
     // Whitelist — the body must never be able to set relPath/checksum/etc.
-    const { assetId, category, description, revisionLabel, needsReview } = req.body ?? {};
+    const { assetId, revisionLabel, needsReview } = req.body ?? {};
+    const tidy = (v: string | null | undefined) => (typeof v === "string" ? v.trim() || null : v);
+    const category = tidy(req.body?.category);
+    const description = tidy(req.body?.description);
     const updated = await prisma.fileDocument.update({
       where: { id: req.params.id },
       data: { assetId, category, description, revisionLabel, needsReview },
     });
+    if (category !== undefined && category !== existing.category) {
+      await logAction(req, "file.recategorize", "FileDocument", existing.id, { from: existing.category, to: category });
+    }
+    if (description !== undefined && description !== existing.description) {
+      await logAction(req, "file.describe", "FileDocument", existing.id, { fileName: existing.fileName });
+    }
     if (assetId !== undefined && assetId !== existing.assetId) {
       await logAction(req, "file.reassign", "FileDocument", existing.id, {
         fileName: existing.fileName,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Asset } from "../api/types";
@@ -43,6 +43,35 @@ const DEFAULT_ASSET_TYPES = [
   { key: "scada", label: "SCADA / Telemetry Site", color: "#7c3aed" },
   { key: "generator", label: "Generator / Backup Power", color: "#6d28d9" },
 ];
+
+/** A colour swatch that saves once the picker closes (the native `change` event), not on every drag movement. */
+function TypeColorInput({ color, label, onSave }: { color: string; label: string; onSave: (color: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    input.value = color;
+    const handle = () => {
+      if (input.value.toLowerCase() !== color.toLowerCase()) onSaveRef.current(input.value);
+    };
+    input.addEventListener("change", handle);
+    return () => input.removeEventListener("change", handle);
+  }, [color]);
+
+  return (
+    <input
+      ref={ref}
+      type="color"
+      defaultValue={color}
+      title={`Change colour for ${label}`}
+      aria-label={`Colour for ${label}`}
+      className="h-5 w-5 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0"
+    />
+  );
+}
 
 /** Groups a flat asset list into a tree by parentId. Assets whose declared parent isn't in the list (or is missing) become roots. */
 function buildTree(assets: Asset[]): Map<string | null, Asset[]> {
@@ -178,9 +207,13 @@ export default function Assets() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["asset-types"] }),
   });
 
-  const renameType = useMutation({
-    mutationFn: (vars: { id: string; label: string }) => api.assetTypes.update(vars.id, { label: vars.label }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["asset-types"] }),
+  const updateType = useMutation({
+    mutationFn: (vars: { id: string; label?: string; color?: string }) =>
+      api.assetTypes.update(vars.id, { label: vars.label, color: vars.color }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["asset-types"] });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+    },
   });
 
   const removeType = useMutation({
@@ -362,9 +395,10 @@ export default function Assets() {
               {assetTypes.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2 text-sm">
                   <span className="flex items-center gap-2 truncate">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: t.color ?? "#64748b" }}
+                    <TypeColorInput
+                      color={t.color ?? "#64748b"}
+                      label={t.label}
+                      onSave={(color) => updateType.mutate({ id: t.id, color })}
                     />
                     <span className="truncate">{t.label}</span>
                   </span>
@@ -373,7 +407,7 @@ export default function Assets() {
                       onClick={() => {
                         const label = window.prompt("Rename asset type", t.label);
                         if (label && label.trim() && label.trim() !== t.label) {
-                          renameType.mutate({ id: t.id, label: label.trim() });
+                          updateType.mutate({ id: t.id, label: label.trim() });
                         }
                       }}
                       className="text-xs text-brand-600 hover:underline"

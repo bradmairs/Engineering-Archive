@@ -50,6 +50,118 @@ interface AssetBody {
   serviceAreaGeoJson?: string | null;
 }
 
+const EDITABLE_ASSET_FIELDS = [
+  "name",
+  "assetTypeId",
+  "description",
+  "lat",
+  "lon",
+  "address",
+  "parentId",
+  "inspectionIntervalDays",
+  "serviceAreaGeoJson",
+] as const;
+
+type AssetPatch = Partial<Pick<AssetBody, (typeof EDITABLE_ASSET_FIELDS)[number]>>;
+
+function optionalText(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string") throw new Error("must be text");
+  return value.trim() || null;
+}
+
+function coordinate(value: unknown, limit: number): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > limit) {
+    throw new Error(`must be a number between -${limit} and ${limit}`);
+  }
+  return value;
+}
+
+/**
+ * Validates a PATCH body against an existing asset and returns only the
+ * whitelisted, normalized fields it changes. Throws with a user-facing
+ * message on the first invalid field.
+ */
+async function parseAssetPatch(assetId: string, body: Record<string, unknown>): Promise<AssetPatch> {
+  const data: AssetPatch = {};
+  const field = (key: string, fn: () => unknown) => {
+    try {
+      return fn();
+    } catch (err) {
+      throw new Error(`${key} ${(err as Error).message}`);
+    }
+  };
+
+  if (body.name !== undefined) {
+    const name = field("name", () => optionalText(body.name));
+    if (!name) throw new Error("name can't be empty");
+    data.name = name as string;
+  }
+  if (body.description !== undefined) data.description = field("description", () => optionalText(body.description)) as string | null;
+  if (body.address !== undefined) data.address = field("address", () => optionalText(body.address)) as string | null;
+  if (body.lat !== undefined) data.lat = field("lat", () => coordinate(body.lat, 90)) as number | null;
+  if (body.lon !== undefined) data.lon = field("lon", () => coordinate(body.lon, 180)) as number | null;
+
+  if (body.assetTypeId !== undefined) {
+    if (body.assetTypeId === null) {
+      data.assetTypeId = null;
+    } else {
+      const type = typeof body.assetTypeId === "string" ? await prisma.assetType.findUnique({ where: { id: body.assetTypeId } }) : null;
+      if (!type) throw new Error("assetTypeId doesn't match an asset type");
+      data.assetTypeId = type.id;
+    }
+  }
+
+  if (body.parentId !== undefined) {
+    if (body.parentId === null) {
+      data.parentId = null;
+    } else {
+      if (body.parentId === assetId) throw new Error("an asset can't be its own parent");
+      const parent =
+        typeof body.parentId === "string" ? await prisma.asset.findUnique({ where: { id: body.parentId } }) : null;
+      if (!parent || parent.deletedAt) throw new Error("parentId doesn't match an asset");
+      // Walk up from the proposed parent: reaching this asset means the move would create a loop.
+      let cursor: string | null = parent.parentId;
+      const seen = new Set<string>([parent.id]);
+      while (cursor && !seen.has(cursor)) {
+        if (cursor === assetId) throw new Error("that parent is already nested under this asset");
+        seen.add(cursor);
+        cursor = (await prisma.asset.findUnique({ where: { id: cursor }, select: { parentId: true } }))?.parentId ?? null;
+      }
+      data.parentId = parent.id;
+    }
+  }
+
+  if (body.inspectionIntervalDays !== undefined) {
+    const days = body.inspectionIntervalDays;
+    if (days !== null && (typeof days !== "number" || !Number.isInteger(days) || days < 1)) {
+      throw new Error("inspectionIntervalDays must be a whole number of days, 1 or more");
+    }
+    data.inspectionIntervalDays = days as number | null;
+  }
+
+  if (body.serviceAreaGeoJson !== undefined) {
+    const raw = field("serviceAreaGeoJson", () => optionalText(body.serviceAreaGeoJson)) as string | null;
+    if (raw) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("serviceAreaGeoJson isn't valid JSON");
+      }
+      if (!parsed || typeof parsed !== "object" || typeof (parsed as { type?: unknown }).type !== "string") {
+        throw new Error("serviceAreaGeoJson must be a GeoJSON object with a type");
+      }
+    }
+    data.serviceAreaGeoJson = raw;
+  }
+
+  return data;
+}
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 export default async function assetRoutes(app: FastifyInstance) {
   app.get("/api/assets", async (req) => {
     const { assetTypeId } = req.query as { assetTypeId?: string };
@@ -200,13 +312,32 @@ export default async function assetRoutes(app: FastifyInstance) {
     return reply.code(201).send(asset);
   });
 
-  app.patch<{ Params: { id: string }; Body: Partial<AssetBody> }>(
+  app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>(
     "/api/assets/:id",
     async (req, reply) => {
       const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
-      if (!asset) return reply.code(404).send({ error: "not found" });
-      const updated = await prisma.asset.update({ where: { id: req.params.id }, data: req.body });
-      await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes: req.body });
+      if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
+
+      let data: AssetPatch;
+      try {
+        data = await parseAssetPatch(asset.id, req.body ?? {});
+      } catch (err) {
+        return reply.code(400).send({ error: (err as Error).message });
+      }
+
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      for (const key of EDITABLE_ASSET_FIELDS) {
+        if (data[key] !== undefined && data[key] !== asset[key]) changes[key] = { from: asset[key], to: data[key] };
+      }
+
+      const updated = await prisma.asset.update({
+        where: { id: asset.id },
+        data,
+        include: { assetType: true, parent: true, children: true },
+      });
+      if (Object.keys(changes).length) {
+        await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes });
+      }
       return updated;
     },
   );
@@ -303,12 +434,32 @@ export default async function assetRoutes(app: FastifyInstance) {
     },
   );
 
-  app.patch<{ Params: { id: string }; Body: Partial<{ key: string; label: string; icon: string; color: string }> }>(
+  app.patch<{ Params: { id: string }; Body: { label?: unknown; color?: unknown } }>(
     "/api/asset-types/:id",
     async (req, reply) => {
       const existing = await prisma.assetType.findUnique({ where: { id: req.params.id } });
       if (!existing) return reply.code(404).send({ error: "not found" });
-      return prisma.assetType.update({ where: { id: req.params.id }, data: req.body });
+
+      const { label, color } = req.body ?? {};
+      const data: { label?: string; color?: string | null } = {};
+      if (label !== undefined) {
+        if (typeof label !== "string" || !label.trim()) return reply.code(400).send({ error: "label can't be empty" });
+        data.label = label.trim();
+      }
+      if (color !== undefined) {
+        if (color !== null && (typeof color !== "string" || !HEX_COLOR.test(color))) {
+          return reply.code(400).send({ error: "color must be a hex color like #1d4ed8" });
+        }
+        data.color = color;
+      }
+
+      const updated = await prisma.assetType.update({ where: { id: existing.id }, data });
+      await logAction(req, "asset-type.update", "AssetType", existing.id, {
+        label: updated.label,
+        ...(data.label !== undefined && data.label !== existing.label ? { fromLabel: existing.label } : {}),
+        ...(data.color !== undefined && data.color !== existing.color ? { fromColor: existing.color, toColor: data.color } : {}),
+      });
+      return updated;
     },
   );
 

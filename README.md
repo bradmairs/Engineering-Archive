@@ -112,6 +112,27 @@ own pump stations) — set it from the "Parent asset" dropdown when creating
 an asset, or change it later from the "Parent" column on the **Assets**
 page, which renders the full list as an indented tree.
 
+### Editing records
+
+Everything can be corrected after it's created (admin only):
+
+- **Assets** — **Edit details** on an asset's page changes its name, type,
+  parent, latitude/longitude, address and description. Renaming changes
+  which NAS folder auto-sorts into the asset on future scans; items already
+  assigned stay put. A parent can't be the asset itself or anything nested
+  under it.
+- **Asset types** — rename them, or click a type's colour swatch under
+  **Manage types** on the Assets page to recolour it (map pins, service
+  areas and badges follow).
+- **Files** — the Files page's Category dropdown changes a file's type
+  ("New type…" adds one) and Add/Edit description sets its description,
+  without sending it back through File Review.
+- **Photos/videos** — asset, tags and filename from the item's page; drag
+  its pin on the Map to fix its location.
+
+Every change is recorded in the audit log, asset edits with each field's old
+and new value.
+
 ### Search
 
 The search box in the top nav (`GET /api/search?q=`) looks across assets

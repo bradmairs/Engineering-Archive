@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import type { FileDocument } from "../api/types";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate } from "../lib/format";
@@ -47,6 +47,16 @@ export default function Files() {
   const assignAsset = useMutation({
     mutationFn: ({ id, assetId }: { id: string; assetId: string | null }) => api.files.update(id, { assetId }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["files"] }),
+  });
+
+  const editFile = useMutation({
+    mutationFn: ({ id, ...data }: { id: string; category?: string | null; description?: string | null }) =>
+      api.files.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["files"] });
+      queryClient.invalidateQueries({ queryKey: ["file-facets"] });
+    },
+    onError: (err) => window.alert(apiErrorMessage(err, "Couldn't save the change.")),
   });
 
   const setLabel = useMutation({
@@ -223,8 +233,51 @@ export default function Files() {
                           {f.fileName}
                         </a>
                         <div className="text-[11px] text-slate-400">{f.relPath}</div>
+                        {f.description && (
+                          <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{f.description}</div>
+                        )}
+                        {isAdmin && (
+                          <button
+                            onClick={() => {
+                              const description = window.prompt(`Description for ${f.fileName}`, f.description ?? "");
+                              if (description !== null && description.trim() !== (f.description ?? "")) {
+                                editFile.mutate({ id: f.id, description: description.trim() || null });
+                              }
+                            }}
+                            className="text-[11px] text-brand-600 hover:underline"
+                          >
+                            {f.description ? "Edit description" : "Add description"}
+                          </button>
+                        )}
                       </td>
-                      <td className="px-3 py-2">{f.category}</td>
+                      <td className="px-3 py-2">
+                        {isAdmin ? (
+                          <select
+                            value={f.category ?? ""}
+                            onChange={(e) => {
+                              let next: string | null = e.target.value || null;
+                              if (next === "__new") {
+                                next = window.prompt("New file type")?.trim() || null;
+                                if (!next) return;
+                              }
+                              editFile.mutate({ id: f.id, category: next });
+                            }}
+                            className="rounded-md border border-slate-300 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                          >
+                            <option value="">No type</option>
+                            {[...new Set([...(facets?.categories ?? []), ...(f.category ? [f.category] : [])])]
+                              .sort((a, b) => a.localeCompare(b))
+                              .map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            <option value="__new">New type…</option>
+                          </select>
+                        ) : (
+                          f.category
+                        )}
+                      </td>
                       <td className="px-3 py-2">{formatBytes(f.fileSize)}</td>
                       <td className="px-3 py-2">{formatDate(f.modifiedAt)}</td>
                       <td className="px-3 py-2">
