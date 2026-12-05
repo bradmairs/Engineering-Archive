@@ -1,10 +1,153 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../api/client";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, apiErrorMessage } from "../api/client";
+import type { Asset } from "../api/types";
 import MediaCard from "../components/MediaCard";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
+
+const INPUT =
+  "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+
+/** IDs of every asset nested (at any depth) under `rootId` — none of them can become its parent. */
+function descendantIds(rootId: string, assets: Asset[]): Set<string> {
+  const found = new Set<string>();
+  const queue = [rootId];
+  while (queue.length) {
+    const current = queue.shift()!;
+    for (const a of assets) {
+      if (a.parentId === current && !found.has(a.id)) {
+        found.add(a.id);
+        queue.push(a.id);
+      }
+    }
+  }
+  return found;
+}
+
+function EditAssetForm({ asset, onDone }: { asset: Asset; onDone: (updated?: Asset) => void }) {
+  const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
+  const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
+  const [form, setForm] = useState({
+    name: asset.name,
+    assetTypeId: asset.assetTypeId ?? "",
+    parentId: asset.parentId ?? "",
+    lat: asset.lat?.toString() ?? "",
+    lon: asset.lon?.toString() ?? "",
+    address: asset.address ?? "",
+    description: asset.description ?? "",
+  });
+  const [error, setError] = useState<string | null>(null);
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const excluded = assets ? descendantIds(asset.id, assets) : new Set<string>();
+  const parentOptions = (assets ?? []).filter((a) => a.id !== asset.id && !excluded.has(a.id));
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.assets.update(asset.id, {
+        name: form.name,
+        assetTypeId: form.assetTypeId || null,
+        parentId: form.parentId || null,
+        lat: form.lat.trim() ? Number(form.lat) : null,
+        lon: form.lon.trim() ? Number(form.lon) : null,
+        address: form.address,
+        description: form.description,
+      }),
+    onSuccess: (updated) => onDone(updated),
+    onError: (err) => setError(apiErrorMessage(err, "Couldn't save the asset.")),
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        if (!form.lat.trim() !== !form.lon.trim()) {
+          setError("Enter both latitude and longitude, or leave both empty.");
+          return;
+        }
+        save.mutate();
+      }}
+      className="glass mb-6 space-y-3 rounded-lg p-4"
+    >
+      <h2 className="text-sm font-semibold">Edit asset</h2>
+      {error && (
+        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-slate-500">Name</label>
+          <input required value={form.name} onChange={set("name")} className={INPUT} />
+          {form.name.trim() !== asset.name && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              Renaming changes which NAS folder auto-sorts into this asset on future scans. Items already assigned
+              stay assigned.
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Type</label>
+          <select value={form.assetTypeId} onChange={set("assetTypeId")} className={INPUT}>
+            <option value="">No type</option>
+            {assetTypes?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Parent asset</label>
+          <select value={form.parentId} onChange={set("parentId")} className={INPUT}>
+            <option value="">No parent</option>
+            {parentOptions.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Latitude</label>
+          <input inputMode="decimal" value={form.lat} onChange={set("lat")} placeholder="-37.8136" className={INPUT} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Longitude</label>
+          <input inputMode="decimal" value={form.lon} onChange={set("lon")} placeholder="144.9631" className={INPUT} />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-slate-500">Address</label>
+          <input value={form.address} onChange={set("address")} className={INPUT} />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-slate-500">Description</label>
+          <textarea rows={3} value={form.description} onChange={set("description")} className={INPUT} />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={save.isPending}
+          className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
+        >
+          {save.isPending ? "Saving…" : "Save changes"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onDone()}
+          className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export default function AssetDetail() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +159,7 @@ export default function AssetDetail() {
   const [reportNotes, setReportNotes] = useState("");
   const [intervalDays, setIntervalDays] = useState("");
   const [serviceArea, setServiceArea] = useState("");
+  const [editing, setEditing] = useState(false);
 
   const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
 
@@ -98,7 +242,7 @@ export default function AssetDetail() {
   const saveServiceArea = useMutation({
     mutationFn: () => api.assets.update(id!, { serviceAreaGeoJson: serviceArea.trim() || null }),
     onSuccess: (updated) => queryClient.setQueryData(["assets", id], (prev: typeof asset) => ({ ...prev, ...updated })),
-    onError: () => window.alert("Couldn't save — check that this is valid GeoJSON."),
+    onError: (err) => window.alert(apiErrorMessage(err, "Couldn't save — check that this is valid GeoJSON.")),
   });
 
   const deleteAsset = useMutation({
@@ -125,10 +269,32 @@ export default function AssetDetail() {
         ← Back
       </button>
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {editing && (
+        <EditAssetForm
+          asset={asset}
+          onDone={(updated) => {
+            setEditing(false);
+            if (updated) {
+              queryClient.setQueryData(["assets", id], updated);
+              queryClient.invalidateQueries({ queryKey: ["assets"], exact: true });
+            }
+          }}
+        />
+      )}
+
+      <div className={`mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${editing ? "hidden" : ""}`}>
         <div>
           <h1 className="text-xl font-semibold">{asset.name}</h1>
           {asset.assetType && <p className="text-sm text-slate-500">{asset.assetType.label}</p>}
+          {asset.parent && (
+            <p className="text-sm text-slate-500">
+              Part of{" "}
+              <Link to={`/assets/${asset.parent.id}`} className="text-brand-600 hover:underline">
+                {asset.parent.name}
+              </Link>
+            </p>
+          )}
+          {asset.address && <p className="mt-1 text-sm text-slate-500">{asset.address}</p>}
           {asset.description && <p className="mt-1 text-sm">{asset.description}</p>}
           {asset.lat && asset.lon && (
             <a
@@ -149,6 +315,14 @@ export default function AssetDetail() {
             >
               Download all as zip
             </a>
+          )}
+          {isAdmin && (
+            <button
+              onClick={() => setEditing(true)}
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Edit details
+            </button>
           )}
           {isAdmin && (
             <button

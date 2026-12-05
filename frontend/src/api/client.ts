@@ -50,6 +50,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** The server's `{ error }` message from a failed request, or the fallback. */
+export function apiErrorMessage(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : "";
+  try {
+    const message = JSON.parse(raw.slice(raw.indexOf("{"))).error;
+    if (typeof message === "string" && message) return message;
+  } catch {
+    // not a JSON error body
+  }
+  return fallback;
+}
+
 function qs(params: Record<string, string | number | boolean | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== "");
   if (!entries.length) return "";
@@ -199,7 +211,7 @@ export const api = {
     list: () => request<AssetType[]>("/asset-types"),
     create: (data: { key: string; label: string; icon?: string; color?: string }) =>
       request<AssetType>("/asset-types", { method: "POST", body: JSON.stringify(data) }),
-    update: (id: string, data: Partial<{ key: string; label: string; icon: string; color: string }>) =>
+    update: (id: string, data: { label?: string; color?: string }) =>
       request<AssetType>(`/asset-types/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<{ unassignedCount: number }>(`/asset-types/${id}`, { method: "DELETE" }),
   },
@@ -236,7 +248,12 @@ export const api = {
     previewUrl: (id: string) => `${BASE}/files/${id}/download?inline=1`,
     update: (
       id: string,
-      data: { assetId?: string | null; category?: string; description?: string; revisionLabel?: string | null },
+      data: {
+        assetId?: string | null;
+        category?: string | null;
+        description?: string | null;
+        revisionLabel?: string | null;
+      },
     ) => request<FileDocument>(`/files/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     downloadUrl: (id: string) => `${BASE}/files/${id}/download`,
     revisions: (id: string) => request<FileDocument[]>(`/files/${id}/revisions`),
