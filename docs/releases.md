@@ -15,10 +15,17 @@ Each part counts on its own and never rolls over into the next (2.9.0 plus a fea
 whole number always means a new section. The script writes every copy of the version and starts
 `docs/releases/<version>.md`: fill in what changed, why, and how to update.
 
-If main moved on while your branch waited, CI's version check fails: `scripts/bump-version.sh rebase` renumbers the
-branch onto the next version after main's, keeping its size of change.
+The version lives in `VERSION` and is copied, by the script (`scripts/version_files.py`), into both `package.json` and
+`package-lock.json` files, the OpenAPI document and the README's version line; the app shows it next to its name in the
+nav. CI's version check fails if any copy differs, and `backend/tests/version.test.ts` checks the same.
+
+If main moved on while your branch waited, CI's version check fails: `scripts/bump-version.sh rebase`
+(`scripts/rebase_version.py`, ported from SirisOS) renumbers the branch onto the next version after main's. It keeps
+the size of the change, measured from where the branch started rather than the merge base (which merging main moves),
+and moves the release notes to the new number, leaving main's notes of the old number as they were.
 
 ## Releases
 
 Merging a `VERSION` change to main tags `v<version>` and publishes the GitHub release from its notes
-(`.github/workflows/release.yml`).
+(`.github/workflows/release.yml`). As in SirisOS, a number already released from a different change fails the release
+instead of being skipped quietly — renumber with `scripts/bump-version.sh rebase`.

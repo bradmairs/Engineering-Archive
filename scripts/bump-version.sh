@@ -6,31 +6,19 @@
 #   scripts/bump-version.sh rebase    # main moved on: renumber this branch onto the next version after main's
 # (patch, minor and major also work, as fix, feature and section.) Each part counts on its own and never rolls over
 # into the next, so a whole-number change always means a new section.
-# Writes VERSION (and every other copy of it), the README's version line if it has one, and starts
+# Writes VERSION and every copy of it (scripts/version_files.py), and starts
 # docs/releases/<version>.md. Merging the bump to main tags and releases it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 kind="${1:-}"
-current="$(tr -d '[:space:]' < VERSION)"
 if [ "$kind" = "rebase" ]; then
-  # Keep this branch's size of change (fix, feature or section), on top of main's version.
+  # Main moved on while this branch waited: renumber onto the next version after main's, keeping this branch's size
+  # of change, and move its release notes along (the same as SirisOS's scripts/rebase_version.py).
   git fetch -q origin main
-  base="$(git show "$(git merge-base HEAD origin/main):VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
-  main="$(git show origin/main:VERSION | tr -d '[:space:]')"
-  kind="$(python3 - "$base" "$current" <<'PY'
-import sys
-b, c = sys.argv[1], sys.argv[2]
-try:
-    bs, bf, bx = (int(p) for p in b.split("."))
-    cs, cf, cx = (int(p) for p in c.split("."))
-except ValueError:
-    print("fix"); sys.exit()
-print("section" if cs > bs else "feature" if cf > bf else "fix")
-PY
-)"
-  current="$main"
+  exec python3 scripts/rebase_version.py origin/main
 fi
+current="$(tr -d '[:space:]' < VERSION)"
 next="$(python3 - "$current" "$kind" <<'PY'
 import sys
 current, kind = sys.argv[1], {"patch": "fix", "minor": "feature", "major": "section"}.get(sys.argv[2], sys.argv[2])
@@ -50,14 +38,8 @@ print(f"{s}.{f}.{x}")
 PY
 )"
 
-echo "$next" > VERSION
-export next
-# The app's other copies of the version.
-perl -0pi -e 's/"version": "[^"]*"/"version": "$ENV{next}"/' backend/package.json
-perl -0pi -e 's/"version": "[^"]*"/"version": "$ENV{next}"/' frontend/package.json
-perl -pi -e 's/^(\s*)version: "[0-9.]+",/$1version: "$ENV{next}",/' backend/src/routes/openapi.ts
-# The README's version line, if it has one. perl, not sed: macOS's sed -i -E takes -E as a backup suffix.
-[ -f README.md ] && perl -pi -e "s#^\\*\\*Version [0-9.]+\\*\\* \\(\\[release notes\\]\\(docs/releases/[0-9.]+\\.md\\)#**Version $next** ([release notes](docs/releases/$next.md)#" README.md
+# VERSION and every copy of it: both package.json and package-lock.json files, the OpenAPI version, the README line.
+python3 scripts/version_files.py "$next"
 mkdir -p docs/releases
 notes="docs/releases/$next.md"
 [ -f "$notes" ] || printf '# Engineering Archive %s\n\n- \n' "$next" > "$notes"

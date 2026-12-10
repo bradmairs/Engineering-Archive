@@ -55,8 +55,11 @@ export default function NavBar({
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
       {/* Desktop/tablet layout — unchanged from before, just hidden below md */}
       <div className="mx-auto hidden max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex">
-        <span className="text-lg font-semibold text-brand-700 dark:text-brand-400">
-          Siris Engineering Archive
+        <span className="flex items-baseline gap-2">
+          <span className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</span>
+          <span className="text-xs text-slate-400" title="Version">
+            {__APP_VERSION__}
+          </span>
         </span>
         <nav className="flex flex-wrap gap-1">
           {visibleLinks.map((link) => (
@@ -148,6 +151,7 @@ export default function NavBar({
               </NavLink>
             ))}
           </nav>
+          <p className="text-xs text-slate-400">Siris Engineering Archive {__APP_VERSION__}</p>
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <Link to="/account" className="flex items-center gap-2 text-slate-500 hover:text-brand-600 hover:underline">
