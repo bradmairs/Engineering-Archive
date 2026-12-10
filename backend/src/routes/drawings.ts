@@ -4,16 +4,11 @@ import path from "node:path";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { fileDocumentData } from "../services/fileIngest.js";
+import { DRAWING_INCLUDE, type DrawingFilters, findDrawings } from "../services/drawingQuery.js";
 import { receiveFileUpload, UploadError } from "../services/fileUpload.js";
 
 export const DEFAULT_DISCIPLINES = ["civil", "mechanical", "electrical", "structural", "process", "instrumentation", "architectural"];
 export const DEFAULT_STATUSES = ["draft", "for approval", "issued for construction", "as built", "superseded"];
-
-const DRAWING_INCLUDE = {
-  assetTypes: { select: { id: true, label: true, color: true }, orderBy: { label: "asc" } },
-  assets: { where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } },
-  file: { select: { id: true, fileName: true, relPath: true, fileSize: true } },
-} as const;
 
 class InvalidDrawing extends Error {}
 
@@ -133,35 +128,7 @@ function titleFromFileName(fileName: string): string {
 }
 
 export default async function drawingRoutes(app: FastifyInstance) {
-  app.get<{ Querystring: { q?: string; assetTypeId?: string; assetId?: string; discipline?: string; status?: string } }>(
-    "/api/drawings",
-    async (req) => {
-      const { q, assetTypeId, assetId, discipline, status } = req.query;
-      const term = q?.trim();
-      return prisma.drawing.findMany({
-        where: {
-          ...(assetTypeId ? { assetTypes: { some: { id: assetTypeId } } } : {}),
-          ...(assetId ? { assets: { some: { id: assetId } } } : {}),
-          ...(discipline ? { discipline } : {}),
-          ...(status ? { status } : {}),
-          ...(term
-            ? {
-                OR: [
-                  { title: { contains: term } },
-                  { drawingNumber: { contains: term } },
-                  { revision: { contains: term } },
-                  { description: { contains: term } },
-                  { address: { contains: term } },
-                  { file: { fileName: { contains: term } } },
-                ],
-              }
-            : {}),
-        },
-        include: DRAWING_INCLUDE,
-        orderBy: [{ drawingNumber: "asc" }, { revision: "asc" }, { title: "asc" }],
-      });
-    },
-  );
+  app.get<{ Querystring: DrawingFilters }>("/api/drawings", async (req) => findDrawings(req.query));
 
   /** Discipline/status choices (defaults plus anything in use) and how many drawing-typed files aren't drawings yet. */
   app.get("/api/drawings/facets", async () => {

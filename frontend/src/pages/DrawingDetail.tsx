@@ -26,6 +26,7 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
   const { data: facets } = useQuery({ queryKey: ["drawing-facets"], queryFn: api.drawings.facets });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
+  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
 
   const [form, setForm] = useState({
     title: drawing?.title ?? "",
@@ -49,6 +50,7 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
   const [fileId, setFileId] = useState(drawing?.fileId ?? "");
   const [fileSearch, setFileSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [aiNote, setAiNote] = useState<string | null>(null);
 
   const { data: availableFiles } = useQuery({
     queryKey: ["drawing-available-files", fileSearch],
@@ -64,6 +66,28 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
   const pin = form.lat.trim() && form.lon.trim() && !Number.isNaN(+form.lat) && !Number.isNaN(+form.lon)
     ? { lat: +form.lat, lon: +form.lon }
     : null;
+
+  const aiFileId = fileChoice === "existing" && fileId ? fileId : null;
+  const aiFill = useMutation({
+    mutationFn: () => api.files.aiDrawingDetails(aiFileId!),
+    onSuccess: ({ suggestion }) => {
+      const filled: string[] = [];
+      const next = { ...form };
+      for (const [key, value] of Object.entries(suggestion) as [keyof typeof form, string][]) {
+        if (key in next && value && !next[key].trim()) {
+          next[key] = value;
+          filled.push(key.replace(/([A-Z])/g, " $1").toLowerCase());
+        }
+      }
+      setForm(next);
+      setAiNote(
+        filled.length
+          ? `Filled ${filled.join(", ")} — check them before saving.`
+          : "The AI found nothing new for the empty fields.",
+      );
+    },
+    onError: (err) => setAiNote(apiErrorMessage(err, "The AI couldn't read this drawing.")),
+  });
 
   const addType = useMutation({
     mutationFn: async (label: string) => {
@@ -193,7 +217,15 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
       </section>
 
       <section className="glass grid gap-3 rounded-lg p-4 sm:grid-cols-2">
-        <h2 className="text-sm font-semibold sm:col-span-2">Details</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+          <h2 className="text-sm font-semibold">Details</h2>
+          {stats?.aiEnabled && aiFileId && (
+            <button type="button" onClick={() => aiFill.mutate()} disabled={aiFill.isPending} className="text-xs text-brand-600 hover:underline disabled:opacity-50">
+              {aiFill.isPending ? "Reading the drawing…" : "Fill empty fields from the drawing (AI)"}
+            </button>
+          )}
+        </div>
+        {aiNote && <p className="text-xs text-slate-500 sm:col-span-2">{aiNote}</p>}
         <div className="sm:col-span-2">
           <label className={LABEL}>Title{fileChoice === "upload" && !drawing ? " (taken from the file name if left empty)" : ""}</label>
           <input value={form.title} onChange={set("title")} required={!(fileChoice === "upload" && !drawing)} className={INPUT} />
@@ -364,6 +396,16 @@ export default function DrawingDetail() {
     enabled: !isNew,
   });
 
+  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
+  const summarize = useMutation({ mutationFn: (fileId: string) => api.files.aiSummary(fileId) });
+  const saveSummary = useMutation({
+    mutationFn: (description: string) => api.drawings.update(id!, { description }),
+    onSuccess: () => {
+      summarize.reset();
+      queryClient.invalidateQueries({ queryKey: ["drawings", id] });
+    },
+  });
+
   const remove = useMutation({
     mutationFn: () => api.drawings.remove(id!),
     onSuccess: () => {
@@ -475,6 +517,36 @@ export default function DrawingDetail() {
               <p className="text-xs text-slate-500">
                 File: {drawing.file.relPath} ({formatBytes(drawing.file.fileSize)})
               </p>
+            )}
+            {isAdmin && stats?.aiEnabled && drawing.file && !summarize.data && (
+              <button
+                onClick={() => summarize.mutate(drawing.file!.id)}
+                disabled={summarize.isPending}
+                className="text-xs text-brand-600 hover:underline disabled:opacity-50"
+              >
+                {summarize.isPending ? "Summarising…" : "Summarise with AI"}
+              </button>
+            )}
+            {summarize.isError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{apiErrorMessage(summarize.error, "Couldn't summarise.")}</p>
+            )}
+            {summarize.data && (
+              <div className="rounded-md border border-slate-200 p-2 text-xs dark:border-slate-700">
+                <p className="mb-1 font-medium text-slate-500">AI summary</p>
+                <p className="whitespace-pre-wrap">{summarize.data.summary}</p>
+                <div className="mt-2 flex gap-3">
+                  <button
+                    onClick={() => saveSummary.mutate(summarize.data!.summary)}
+                    disabled={saveSummary.isPending}
+                    className="text-brand-600 hover:underline"
+                  >
+                    {drawing.description ? "Replace description with this" : "Save as description"}
+                  </button>
+                  <button onClick={() => summarize.reset()} className="text-slate-500 hover:underline">
+                    Dismiss
+                  </button>
+                </div>
+              </div>
             )}
           </div>
 

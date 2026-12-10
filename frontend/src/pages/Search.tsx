@@ -1,24 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
+import type { AskSearchResponse } from "../api/types";
 import BulkMediaActionsBar from "../components/BulkMediaActionsBar";
 import MediaCard from "../components/MediaCard";
 import { useAuth } from "../lib/AuthContext";
-import { formatBytes, formatDate } from "../lib/format";
+import { formatBytes, formatDate, titleCase } from "../lib/format";
 
 export default function Search() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { isAdmin } = useAuth();
   const q = params.get("q") ?? "";
+  const ask = params.get("ask") === "1";
+  const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["search", q],
-    queryFn: () => api.search(q),
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["search", q, ask],
+    queryFn: () => (ask ? api.askSearch(q) : api.search(q)),
     enabled: q.length > 0,
+    retry: false,
   });
+  const interpretation = ask ? (data as AskSearchResponse | undefined)?.interpretation : undefined;
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -29,20 +34,43 @@ export default function Search() {
     });
   }
 
-  const totalResults = (data?.assets.length ?? 0) + (data?.media.length ?? 0) + (data?.files.length ?? 0);
+  const totalResults =
+    (data?.assets.length ?? 0) + (data?.media.length ?? 0) + (data?.files.length ?? 0) + (data?.drawings.length ?? 0);
 
   return (
     <div className="space-y-8">
-      <h1 className="text-xl font-semibold">
-        Search results for <span className="text-brand-600">"{q}"</span>
-      </h1>
+      <div className="space-y-2">
+        <h1 className="text-xl font-semibold">
+          {ask ? "Answers for" : "Search results for"} <span className="text-brand-600">"{q}"</span>
+        </h1>
+        {stats?.aiEnabled && q && (
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <button
+              onClick={() => setParams(ask ? { q } : { q, ask: "1" })}
+              className="rounded-full border border-slate-300 px-2.5 py-1 font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              {ask ? "Plain keyword search instead" : "Ask the AI instead (understands questions and dates)"}
+            </button>
+            {interpretation && (
+              <span className="text-slate-500">
+                Searched for {interpretation.keywords.map((k) => `"${k}"`).join(", ")}
+                {interpretation.from || interpretation.to
+                  ? ` dated ${interpretation.from ? formatDate(interpretation.from) : "…"} – ${interpretation.to ? formatDate(interpretation.to) : "…"}`
+                  : ""}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
       {!q ? (
         <p className="text-slate-500">Type something in the search box above.</p>
       ) : isLoading ? (
-        <p className="text-slate-500">Searching…</p>
+        <p className="text-slate-500">{ask ? "Asking the AI and searching…" : "Searching…"}</p>
+      ) : error ? (
+        <p className="text-red-600 dark:text-red-400">{apiErrorMessage(error, "Search failed.")}</p>
       ) : totalResults === 0 ? (
-        <p className="text-slate-500">No matches in assets, media, or files.</p>
+        <p className="text-slate-500">No matches in assets, media, files or drawings.</p>
       ) : (
         <>
           {data!.assets.length > 0 && (
@@ -108,6 +136,27 @@ export default function Search() {
                   />
                 ))}
               </div>
+            </section>
+          )}
+
+          {data!.drawings.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-slate-500">Drawings ({data!.drawings.length})</h2>
+              <ul className="glass divide-y divide-slate-100 rounded-lg text-sm dark:divide-slate-800">
+                {data!.drawings.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    {d.drawingNumber && <span className="font-mono text-xs text-slate-500">{d.drawingNumber}</span>}
+                    <Link to={`/drawings/${d.id}`} className="text-brand-600 hover:underline">
+                      {d.title}
+                    </Link>
+                    {d.revision && <span className="text-xs text-slate-500">Rev {d.revision}</span>}
+                    {d.discipline && <span className="text-xs text-slate-500">· {titleCase(d.discipline)}</span>}
+                    {d.assets.length > 0 && (
+                      <span className="text-xs text-slate-500">· {d.assets.map((a) => a.name).join(", ")}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 

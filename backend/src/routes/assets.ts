@@ -6,6 +6,7 @@ import type { MultipartFile } from "@fastify/multipart";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
+import { inspectionsDue } from "../services/inspections.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 
@@ -404,25 +405,8 @@ export default async function assetRoutes(app: FastifyInstance) {
     await archive.finalize();
   });
 
-  /**
-   * Assets with a maintenance interval set, sorted soonest-due first, for
-   * the Dashboard's "inspections due" widget. Due date = last inspection
-   * (or asset creation, if never inspected) + the interval.
-   */
-  app.get("/api/assets/inspections-due", async () => {
-    const assets = await prisma.asset.findMany({
-      where: { deletedAt: null, inspectionIntervalDays: { not: null } },
-      select: { id: true, name: true, inspectionIntervalDays: true, lastInspectedAt: true, createdAt: true },
-    });
-
-    const withDueDate = assets.map((asset) => {
-      const base = asset.lastInspectedAt ?? asset.createdAt;
-      const dueAt = new Date(base.getTime() + asset.inspectionIntervalDays! * 24 * 60 * 60 * 1000);
-      return { ...asset, dueAt, overdue: dueAt < new Date() };
-    });
-
-    return withDueDate.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
-  });
+  /** For the Dashboard's "inspections due" widget. */
+  app.get("/api/assets/inspections-due", async () => inspectionsDue());
 
   app.get("/api/asset-types", async () => prisma.assetType.findMany({ orderBy: { label: "asc" } }));
 

@@ -2,6 +2,7 @@ import type {
   ApiKey,
   ApiKeyCreated,
   Asset,
+  AskSearchResponse,
   AssetType,
   AuditLogEntry,
   AuthSession,
@@ -74,6 +75,7 @@ export const api = {
     storage: () => request<StorageStats>("/stats/storage"),
   }),
   search: (q: string) => request<SearchResponse>(`/search${qs({ q })}`),
+  askSearch: (question: string) => request<AskSearchResponse>(`/search/ask${qs({ question })}`),
 
   auth: {
     me: () => request<AuthUser>("/auth/me"),
@@ -228,6 +230,12 @@ export const api = {
       pageSize?: number;
     }) => request<Paginated<FileDocument>>(`/files${qs(params)}`),
     facets: () => request<{ folders: string[]; categories: string[] }>("/files/facets"),
+    aiSummary: (id: string) => request<{ summary: string }>(`/files/${id}/ai/summary`, { method: "POST" }),
+    aiDrawingDetails: (id: string) =>
+      request<{ suggestion: Partial<Record<"title" | "drawingNumber" | "revision" | "discipline" | "status" | "drawingDate" | "description", string>> }>(
+        `/files/${id}/ai/drawing-details`,
+        { method: "POST" },
+      ),
     upload: async (
       file: File,
       opts: { folder?: string; assetId?: string; category?: string; description?: string } = {},

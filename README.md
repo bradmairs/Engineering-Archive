@@ -137,9 +137,18 @@ and new value.
 
 The search box in the top nav (`GET /api/search?q=`) looks across assets
 (name, description, address), media (filename, path, camera/lens, reverse-
-geocoded location, tags, and its asset's name), and files (filename, path,
-category, description, and its asset's name) in one query, grouped on a
-single results page.
+geocoded location, tags, and its asset's name), files (filename, path,
+category, description, OCR text, and its asset's name) and drawings (number,
+title, description, discipline, linked assets/asset types, and their file's
+OCR text) in one query, grouped on a single results page.
+
+With AI enabled (see [AI analysis](#ai-photovideo-analysis-optional)), the
+results page offers **Ask the AI instead**: your Ollama model turns a
+plain-English question ("photos of the Hillcrest wet well from March") into
+search keywords and an optional date range, each keyword runs through the
+same search, and the results are merged. The page shows what it searched
+for. Dates narrow photos by when they were taken, files by when they were
+modified and drawings by their drawing date.
 
 ### Asset types
 
@@ -244,7 +253,15 @@ exactly that at `GET /api/openapi.json`, covering:
 - `GET /api/external/status` — media/file/asset counts and the last scan result
 - `GET /api/external/recent-media` — recently imported photos/videos, optionally filtered by asset
 - `GET /api/external/assets` and `GET /api/external/assets/{id}` — asset list/detail
-- `GET /api/external/search?q=` — the same cross-entity search the web UI's search box uses (assets, media, files), API-key authenticated and trimmed to identifying fields
+- `GET /api/external/search?q=` — the same cross-entity search the web UI's search box uses (assets, media, files, drawings), API-key authenticated and trimmed to identifying fields
+- `GET /api/external/drawings` (filter by `q`, `assetId`, `assetTypeId`, `discipline`) and `GET /api/external/drawings/{id}` — the drawing register: number, revision, status, linked asset types/assets, location, and other revisions
+- `GET /api/external/files` (filter by `q` — also matches OCR text — `assetId`, `category`) — documents, newest first
+- `GET /api/external/media/{id}` — one photo/video: when/where it was taken, its asset, tags and AI description
+- `GET /api/external/inspections-due` — assets with a maintenance schedule, soonest due first, overdue flagged
+
+So SirisAI can answer questions like "which drawings cover the Hillcrest pump
+station?", "what's overdue for inspection?" or "find the latest condition
+report for reservoir 3".
 
 Create a **read**-scoped API key, then register this archive from SirisAI with
 `POST /siris/integrations`, passing `base_url` (this app's URL), `spec_url`
@@ -489,6 +506,18 @@ they're scanned in:
 - For items the GPS/folder matcher couldn't place, a best-guess existing
   asset match based on keyword overlap between the description and asset
   names — shown separately, as a suggested tag, not folded into the name.
+
+The same model also helps with documents and drawings (admin, nothing saved
+until you confirm):
+
+- **Fill empty fields from the drawing (AI)** on the drawing form reads the
+  linked file's title block — its text, or a picture of the first page for
+  scans and images — and fills the drawing number, title, revision,
+  discipline, status, date and description that are still empty. Fields you
+  already filled are never overwritten.
+- **Summarise with AI** on a drawing, and **Summarise (AI)** on a Files
+  row, writes a 2–4 sentence summary you can save as the description.
+- **Ask the AI** on the search results page — see [Search](#search).
 
 None of this is applied automatically — the description and suggestions
 show up on the item's detail page (and in the Review queue) for you to

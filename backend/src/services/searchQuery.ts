@@ -7,8 +7,9 @@ const RESULT_LIMIT = 15;
  * UI) and the API-key /api/external/search (other services) — one query, so
  * the two can't drift apart.
  */
-export async function runSearch(q: string) {
-  const [assets, media, files] = await Promise.all([
+export async function runSearch(q: string, range: { from?: Date; to?: Date } = {}) {
+  const dated = range.from || range.to ? { gte: range.from, lte: range.to } : undefined;
+  const [assets, media, files, drawings] = await Promise.all([
     prisma.asset.findMany({
       where: {
         deletedAt: null,
@@ -21,6 +22,7 @@ export async function runSearch(q: string) {
     prisma.mediaItem.findMany({
       where: {
         deletedAt: null,
+        ...(dated ? { capturedAt: dated } : {}),
         OR: [
           { fileName: { contains: q } },
           { relPath: { contains: q } },
@@ -46,6 +48,7 @@ export async function runSearch(q: string) {
     }),
     prisma.fileDocument.findMany({
       where: {
+        ...(dated ? { modifiedAt: dated } : {}),
         OR: [
           { fileName: { contains: q } },
           { relPath: { contains: q } },
@@ -62,7 +65,28 @@ export async function runSearch(q: string) {
       take: RESULT_LIMIT,
       orderBy: { modifiedAt: "desc" },
     }),
+    prisma.drawing.findMany({
+      where: {
+        ...(dated ? { drawingDate: dated } : {}),
+        OR: [
+          { title: { contains: q } },
+          { drawingNumber: { contains: q } },
+          { description: { contains: q } },
+          { discipline: { contains: q } },
+          { address: { contains: q } },
+          { assets: { some: { name: { contains: q } } } },
+          { assetTypes: { some: { label: { contains: q } } } },
+          { file: { ocrText: { contains: q } } },
+        ],
+      },
+      include: {
+        assetTypes: { select: { id: true, label: true, color: true } },
+        assets: { where: { deletedAt: null }, select: { id: true, name: true } },
+      },
+      take: RESULT_LIMIT,
+      orderBy: [{ drawingNumber: "asc" }, { title: "asc" }],
+    }),
   ]);
 
-  return { query: q, assets, media, files };
+  return { query: q, assets, media, files, drawings };
 }

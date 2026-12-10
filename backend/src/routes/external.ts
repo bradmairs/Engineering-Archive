@@ -1,7 +1,29 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
+import { DRAWING_INCLUDE, findDrawings } from "../services/drawingQuery.js";
+import { inspectionsDue } from "../services/inspections.js";
 import { runSearch } from "../services/searchQuery.js";
+
+type DrawingRow = Awaited<ReturnType<typeof findDrawings>>[number];
+
+/** A drawing as other services see it: register details and links, no internal ids beyond its own and its assets'. */
+function drawingSummary(d: DrawingRow) {
+  return {
+    id: d.id,
+    drawingNumber: d.drawingNumber,
+    title: d.title,
+    revision: d.revision,
+    discipline: d.discipline,
+    status: d.status,
+    drawingDate: d.drawingDate,
+    description: d.description,
+    location: d.lat !== null && d.lon !== null ? { lat: d.lat, lon: d.lon, address: d.address } : d.address ? { address: d.address } : null,
+    assetTypes: d.assetTypes.map((t) => t.label),
+    assets: d.assets.map((a) => ({ id: a.id, name: a.name })),
+    fileName: d.file?.fileName ?? null,
+  };
+}
 
 /**
  * Read-only API for other services (SirisAI in particular, via its OpenAPI
@@ -64,7 +86,7 @@ export default async function externalRoutes(app: FastifyInstance) {
   // raw EXIF/IPTC blobs and OCR text a calling service has no use for.
   app.get<{ Querystring: { q?: string } }>("/api/external/search", read, async (req) => {
     const q = req.query.q?.trim();
-    if (!q) return { query: "", assets: [], media: [], files: [] };
+    if (!q) return { query: "", assets: [], media: [], files: [], drawings: [] };
     const r = await runSearch(q);
     return {
       query: r.query,
@@ -87,6 +109,14 @@ export default async function externalRoutes(app: FastifyInstance) {
         fileName: f.fileName,
         category: f.category,
         asset: f.asset ? { id: f.asset.id, name: f.asset.name } : null,
+      })),
+      drawings: r.drawings.map((d) => ({
+        id: d.id,
+        drawingNumber: d.drawingNumber,
+        title: d.title,
+        revision: d.revision,
+        assetTypes: d.assetTypes.map((t) => t.label),
+        assets: d.assets.map((a) => ({ id: a.id, name: a.name })),
       })),
     };
   });
@@ -119,4 +149,104 @@ export default async function externalRoutes(app: FastifyInstance) {
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
     return asset;
   });
+
+  app.get<{ Querystring: { q?: string; assetId?: string; assetTypeId?: string; discipline?: string; status?: string } }>(
+    "/api/external/drawings",
+    read,
+    async (req) => ({ items: (await findDrawings(req.query)).map(drawingSummary) }),
+  );
+
+  app.get<{ Params: { id: string } }>("/api/external/drawings/:id", read, async (req, reply) => {
+    const drawing = await prisma.drawing.findUnique({ where: { id: req.params.id }, include: DRAWING_INCLUDE });
+    if (!drawing) return reply.code(404).send({ error: "not found" });
+    const revisions = drawing.drawingNumber
+      ? await prisma.drawing.findMany({
+          where: { drawingNumber: drawing.drawingNumber, id: { not: drawing.id } },
+          select: { id: true, revision: true, status: true, drawingDate: true },
+          orderBy: { revision: "asc" },
+        })
+      : [];
+    return { ...drawingSummary(drawing), revisions };
+  });
+
+  app.get<{ Querystring: { q?: string; assetId?: string; category?: string; limit?: string } }>(
+    "/api/external/files",
+    read,
+    async (req) => {
+      const { q, assetId, category } = req.query;
+      const term = q?.trim();
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+      const files = await prisma.fileDocument.findMany({
+        where: {
+          ...(assetId ? { assetId } : {}),
+          ...(category ? { category } : {}),
+          ...(term
+            ? {
+                OR: [
+                  { fileName: { contains: term } },
+                  { relPath: { contains: term } },
+                  { description: { contains: term } },
+                  { ocrText: { contains: term } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: { modifiedAt: "desc" },
+        take: limit,
+        select: {
+          id: true,
+          fileName: true,
+          relPath: true,
+          category: true,
+          description: true,
+          revisionLabel: true,
+          modifiedAt: true,
+          asset: { select: { id: true, name: true } },
+        },
+      });
+      return { items: files };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>("/api/external/media/:id", read, async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({
+      where: { id: req.params.id },
+      select: {
+        id: true,
+        fileName: true,
+        relPath: true,
+        kind: true,
+        capturedAt: true,
+        importedAt: true,
+        width: true,
+        height: true,
+        durationSec: true,
+        cameraMake: true,
+        cameraModel: true,
+        gpsLat: true,
+        gpsLon: true,
+        locationName: true,
+        address: true,
+        aiDescription: true,
+        needsReview: true,
+        deletedAt: true,
+        asset: { select: { id: true, name: true } },
+        tags: { select: { tag: { select: { name: true } } } },
+      },
+    });
+    if (!item || item.deletedAt) return reply.code(404).send({ error: "not found" });
+    const { deletedAt: _deleted, tags, ...rest } = item;
+    return { ...rest, tags: tags.map((t) => t.tag.name) };
+  });
+
+  app.get("/api/external/inspections-due", read, async () => ({
+    items: (await inspectionsDue()).map(({ id, name, inspectionIntervalDays, lastInspectedAt, dueAt, overdue }) => ({
+      id,
+      name,
+      inspectionIntervalDays,
+      lastInspectedAt,
+      dueAt,
+      overdue,
+    })),
+  }));
 }
