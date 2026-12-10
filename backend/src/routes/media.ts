@@ -169,7 +169,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const items = await prisma.mediaItem.findMany({
       where: { checksum: { in: checksums }, deletedAt: null },
       orderBy: [{ checksum: "asc" }, { importedAt: "asc" }],
-      include: { asset: { select: { id: true, name: true } } },
+      include: { asset: { select: { id: true, name: true } }, tags: { include: { tag: true } } },
     });
 
     const byChecksum = new Map<string, typeof items>();
