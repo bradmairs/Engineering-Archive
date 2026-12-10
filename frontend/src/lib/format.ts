@@ -23,3 +23,5 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   return new Date(value).toLocaleString();
 }
+
+export const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());

@@ -12,7 +12,7 @@ const links = [
   { to: "/upload", label: "Upload", adminOnly: true },
   { to: "/assets", label: "Assets" },
   { to: "/files", label: "Files" },
-  { to: "/standards", label: "Standards" },
+  { to: "/drawings", label: "Drawings" },
   { to: "/duplicates", label: "Duplicates" },
   { to: "/integrations", label: "Integrations", adminOnly: true },
   { to: "/users", label: "Users", adminOnly: true },

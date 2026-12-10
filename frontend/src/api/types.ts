@@ -314,67 +314,49 @@ export interface CsvImportResult {
   warnings: string[];
 }
 
-export interface StandardsDocument {
+export interface Drawing {
   id: string;
-  profileId: string;
-  filename: string;
-  fileSize: number;
-  mimeType: string | null;
+  drawingNumber: string | null;
+  title: string;
+  revision: string | null;
+  discipline: string | null;
+  status: string | null;
+  drawingDate: string | null;
   description: string | null;
-  uploadedAt: string;
-}
-
-export interface StandardsProfileSummary {
-  id: string;
-  slug: string;
-  name: string;
-  description: string | null;
-  extendsSlug: string | null;
-  abstract: boolean;
-  category: string | null;
-  jurisdiction: string | null;
-  rulesYaml: string;
+  lat: number | null;
+  lon: number | null;
+  address: string | null;
+  fileId: string | null;
+  file: { id: string; fileName: string; relPath: string; fileSize: number } | null;
+  assetTypes: { id: string; label: string; color: string | null }[];
+  assets: { id: string; name: string }[];
   createdAt: string;
   updatedAt: string;
-  documentCount: number;
-  ruleCount: number;
-  rulesValid: boolean;
 }
 
-export interface StandardsRule {
-  id: string;
-  parameter: string;
-  value: unknown;
-  title: string;
-  document: string | null;
-  clause: string | null;
-  verified: boolean;
-  note: string | null;
+export interface DrawingDetail extends Drawing {
+  revisions: { id: string; title: string; revision: string | null; status: string | null; drawingDate: string | null }[];
 }
 
-export interface StandardsProfileRef {
-  id: string;
-  slug: string;
-  name: string;
+export interface DrawingFacets {
+  disciplines: string[];
+  statuses: string[];
+  unlinkedFiles: number;
 }
 
-export interface StandardsEffectiveRule extends StandardsRule {
-  source: StandardsProfileRef;
-  overrides: StandardsProfileRef | null;
-}
-
-export interface StandardsProfile extends Omit<StandardsProfileSummary, "documentCount" | "ruleCount" | "rulesValid"> {
-  documents: StandardsDocument[];
-  rules: StandardsRule[];
-  rulesError: string | null;
-  effectiveRules: StandardsEffectiveRule[];
-  ancestors: StandardsProfileRef[];
-  missingParent: string | null;
-  warnings: string[];
-  inheritedDocuments: (StandardsDocument & { profile: StandardsProfileRef })[];
-  children: StandardsProfileRef[];
-}
-
-export interface StandardsLibraryDocument extends StandardsDocument {
-  profile: StandardsProfileRef & { category: string | null; jurisdiction: string | null };
+/** Writable drawing fields, as sent to create/update. */
+export interface DrawingInput {
+  title?: string;
+  drawingNumber?: string | null;
+  revision?: string | null;
+  discipline?: string | null;
+  status?: string | null;
+  drawingDate?: string | null;
+  description?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  address?: string | null;
+  fileId?: string | null;
+  assetTypeIds?: string[];
+  assetIds?: string[];
 }

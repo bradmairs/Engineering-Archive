@@ -177,6 +177,16 @@ export default function AssetDetail() {
     queryFn: () => api.files.list({ assetId: id, pageSize: 50 }),
     enabled: !!id,
   });
+  const { data: siteDrawings } = useQuery({
+    queryKey: ["drawings", { assetId: id }],
+    queryFn: () => api.drawings.list({ assetId: id }),
+    enabled: !!id,
+  });
+  const { data: typeDrawings } = useQuery({
+    queryKey: ["drawings", { assetTypeId: asset?.assetTypeId }],
+    queryFn: () => api.drawings.list({ assetTypeId: asset!.assetTypeId! }),
+    enabled: !!asset?.assetTypeId,
+  });
   const { data: reports } = useQuery({
     queryKey: ["site-visit-reports", id],
     queryFn: () => api.reports.list(id!),
@@ -467,6 +477,40 @@ export default function AssetDetail() {
           </div>
         ) : (
           <p className="text-sm text-slate-500">No files assigned to this asset yet.</p>
+        )}
+      </section>
+
+      <section className="mt-8">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-500">
+            Drawings ({new Set([...(siteDrawings ?? []), ...(typeDrawings ?? [])].map((d) => d.id)).size})
+          </h2>
+          <Link to={`/drawings?assetId=${asset.id}`} className="text-xs text-brand-600 hover:underline">
+            Open in Drawings
+          </Link>
+        </div>
+        {siteDrawings?.length || typeDrawings?.length ? (
+          <ul className="glass divide-y divide-slate-100 rounded-lg text-sm dark:divide-slate-800">
+            {[
+              ...(siteDrawings ?? []).map((d) => ({ d, why: "this asset" })),
+              ...(typeDrawings ?? [])
+                .filter((d) => !siteDrawings?.some((s) => s.id === d.id))
+                .map((d) => ({ d, why: `all ${asset.assetType?.label ?? "assets of this type"}` })),
+            ].map(({ d, why }) => (
+              <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0">
+                  {d.drawingNumber && <span className="mr-2 font-mono text-xs text-slate-500">{d.drawingNumber}</span>}
+                  <Link to={`/drawings/${d.id}`} className="text-brand-600 hover:underline">
+                    {d.title}
+                  </Link>
+                  {d.revision && <span className="text-xs text-slate-500"> · Rev {d.revision}</span>}
+                </span>
+                <span className="shrink-0 text-xs text-slate-400">for {why}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">No drawings for this asset or its type yet.</p>
         )}
       </section>
 

@@ -22,7 +22,8 @@ model AssetType {
   color     String? // hex color used for map pins / badges
   createdAt DateTime @default(now())
 
-  assets Asset[]
+  assets   Asset[]
+  drawings Drawing[]
 }
 
 model Asset {
@@ -64,6 +65,7 @@ model Asset {
   fileDocuments       FileDocument[]
   siteVisitReports    SiteVisitReport[]
   shareLinks          ShareLink[]
+  drawings            Drawing[]
 
   @@index([assetTypeId])
   @@index([parentId])
@@ -185,6 +187,8 @@ model FileDocument {
   ocrText  String?
   ocrRanAt DateTime?
 
+  drawing Drawing?
+
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
@@ -237,7 +241,7 @@ model User {
   totpSecret  String?
   totpEnabled Boolean @default(false)
 
-  sessions           Session[]
+  sessions            Session[]
   twoFactorChallenges TwoFactorChallenge[]
 }
 
@@ -325,9 +329,9 @@ model SiteVisitReport {
 // expired links 404/410 rather than being auto-deleted, so an admin can see
 // they existed in the create form's "existing links" list.
 model ShareLink {
-  id       String @id @default(cuid())
-  token    String @unique
-  kind     String // "asset" | "report"
+  id    String @id @default(cuid())
+  token String @unique
+  kind  String // "asset" | "report"
 
   assetId String?
   asset   Asset?  @relation(fields: [assetId], references: [id], onDelete: Cascade)
@@ -343,50 +347,35 @@ model ShareLink {
   @@index([reportId])
 }
 
-// An engineering standard/specification profile consumed live by the Siris
-// Engineering Reviewer app via the read-scoped external API (see
-// routes/external.ts). Kept separate from FileDocument/the Files browser:
-// these are curated rule sets + their source reference docs, not scanned
-// site files. `rulesYaml` holds only the `rules:` list, as raw YAML/JSON
-// text (parsed on demand — see services/standardsRules.ts) rather than
-// normalized rows, since Reviewer treats each rule's `value` as opaque
-// JSON and the shape is dictated entirely by Reviewer's own contract.
-// `extendsSlug` is a plain string, not a relation: Reviewer resolves the
-// inheritance chain itself, so this side needs no referential integrity.
-model StandardsProfile {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  name        String
-  description String?
-  extendsSlug String?
-  abstract    Boolean  @default(false)
-  category    String?
-  jurisdiction String?
-  rulesYaml   String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+// An engineering drawing. The file itself is an ordinary FileDocument on the
+// files volume (so it lives on the NAS and in its backups); this row adds the
+// drawing register details. fileId goes null if that file is deleted or
+// vanishes from the volume, leaving the record to be relinked. Revisions of
+// one drawing share a drawingNumber.
+model Drawing {
+  id            String    @id @default(cuid())
+  drawingNumber String?
+  title         String
+  revision      String?
+  discipline    String? // civil, mechanical, electrical, structural, process…
+  status        String? // draft, for approval, issued for construction, as built, superseded
+  drawingDate   DateTime?
+  description   String?
 
-  documents StandardsDocument[]
+  lat     Float?
+  lon     Float?
+  address String?
 
-  @@index([category])
-  @@index([jurisdiction])
-}
+  fileId String?       @unique
+  file   FileDocument? @relation(fields: [fileId], references: [id], onDelete: SetNull)
 
-// A reference document (PDF/spec) a StandardsProfile's rules were taken
-// from. Stored under APP_DATA_DIR/standards-docs/, not the NAS-backed
-// media/files volumes — these are admin-uploaded, not scanned.
-model StandardsDocument {
-  id          String   @id @default(cuid())
-  profileId   String
-  profile     StandardsProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  filename    String
-  storagePath String // relative path under standardsDocsDir
-  fileSize    Int
-  mimeType    String?
-  description String?
-  uploadedAt  DateTime @default(now())
+  assetTypes AssetType[]
+  assets     Asset[]
 
-  @@index([profileId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([drawingNumber])
 }
 
 model ScanRun {

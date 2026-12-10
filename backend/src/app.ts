@@ -9,6 +9,7 @@ import assetRoutes from "./routes/assets.js";
 import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
 import backupRoutes from "./routes/backup.js";
+import drawingRoutes from "./routes/drawings.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
 import ingestRoutes from "./routes/ingest.js";
@@ -20,13 +21,13 @@ import savedSearchRoutes from "./routes/savedSearches.js";
 import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import shareLinkRoutes from "./routes/shareLinks.js";
-import standardsRoutes from "./routes/standards.js";
 import statsRoutes from "./routes/stats.js";
 import tagRoutes from "./routes/tags.js";
 import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
 import userRoutes from "./routes/users.js";
 import { ensureAdminUser } from "./services/bootstrapAdmin.js";
+import { removeRetiredStandardsDocs } from "./services/retiredStandards.js";
 import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 
@@ -74,7 +75,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(savedSearchRoutes);
     await protectedApp.register(reportRoutes);
     await protectedApp.register(uploadRoutes);
-    await protectedApp.register(standardsRoutes);
+    await protectedApp.register(drawingRoutes);
 
     // Admin-only, regardless of HTTP method — these expose or manage things
     // (other people's logins, security-sensitive audit history, integration
@@ -104,6 +105,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await cleanStoredSuggestedNames()
     .then((n) => n && app.log.info(`Removed "unsorted" from ${n} stored suggested filenames`))
     .catch((err) => app.log.warn({ err }, "suggested-name cleanup failed"));
+  await removeRetiredStandardsDocs()
+    .then((n) => n && app.log.info(`Standards were removed in 2.0.0: deleted ${n} old reference document(s) from standards-docs`))
+    .catch((err) => app.log.warn({ err }, "removing old standards documents failed"));
 
   return app;
 }

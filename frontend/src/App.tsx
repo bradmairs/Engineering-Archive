@@ -26,9 +26,8 @@ const MapView = lazy(() => import("./pages/MapView"));
 const MediaDetail = lazy(() => import("./pages/MediaDetail"));
 const Review = lazy(() => import("./pages/Review"));
 const Search = lazy(() => import("./pages/Search"));
-const Standards = lazy(() => import("./pages/Standards"));
-const StandardsDetail = lazy(() => import("./pages/StandardsDetail"));
-const StandardsView = lazy(() => import("./pages/StandardsView"));
+const Drawings = lazy(() => import("./pages/Drawings"));
+const DrawingDetail = lazy(() => import("./pages/DrawingDetail"));
 const Trash = lazy(() => import("./pages/Trash"));
 const Upload = lazy(() => import("./pages/Upload"));
 const Users = lazy(() => import("./pages/Users"));
@@ -96,10 +95,9 @@ export default function App() {
               <Route path="/assets" element={<Assets />} />
               <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/files" element={<Files />} />
-              <Route path="/standards" element={<Standards />} />
-              <Route path="/standards/new" element={<RequireAdmin><StandardsDetail /></RequireAdmin>} />
-              <Route path="/standards/:id" element={<StandardsView />} />
-              <Route path="/standards/:id/edit" element={<RequireAdmin><StandardsDetail /></RequireAdmin>} />
+              <Route path="/drawings" element={<Drawings />} />
+              <Route path="/drawings/new" element={<RequireAdmin><DrawingDetail /></RequireAdmin>} />
+              <Route path="/drawings/:id" element={<DrawingDetail />} />
               <Route path="/duplicates" element={<Duplicates />} />
               <Route
                 path="/integrations"
