@@ -196,6 +196,25 @@ even though there's no EXIF GPS tag from typical browser camera captures.
 Files land under `MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up
 front or leave it for the Review queue.
 
+### Uploading files
+
+The Upload page's **Files** tab (also linked as "Upload files" from the Files
+page, admin only) adds drawings, PDFs, spreadsheets and other documents
+straight to `FILES_ROOT`, without copying them onto the NAS and waiting for
+a scan. Pick several at once, then optionally:
+
+- a **folder** on the files volume (existing folders are suggested; a new
+  one is created; default `Uploads/<date>`). Folders can't escape the
+  volume.
+- an **asset**, a **type** (otherwise guessed from the extension) and a
+  **description**, applied to every file in the batch.
+
+Files are indexed exactly as a scan would index them (checksum, OCR when
+enabled, folder-name asset matching). Choosing an asset marks them reviewed;
+otherwise they wait in File Review like scanned files. A file with the same
+name already in that folder is never overwritten — the upload gets a `-2`
+suffix. Up to 100 MB per file; photos/videos go through the other tab.
+
 ### Site visit reports
 
 Each asset's detail page has a "Site visit report" form — pick an optional
