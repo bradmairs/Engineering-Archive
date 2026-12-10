@@ -26,3 +26,24 @@ jobs:
           if [ "$mine" = "$main" ] || [ "$newest" != "$mine" ]; then
             echo "::error::This branch is $mine but main is already $main. Run scripts/bump-version.sh rebase, then push."; exit 1
           fi
+      - name: Every copy matches VERSION
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+          root = pathlib.Path(".")
+          v = (root / "VERSION").read_text().strip()
+          bad = []
+          for app in ("backend", "frontend"):
+              if json.loads((root / f"{app}/package.json").read_text())["version"] != v:
+                  bad.append(f"{app}/package.json")
+              lock = json.loads((root / f"{app}/package-lock.json").read_text())
+              if lock["version"] != v or lock["packages"][""]["version"] != v:
+                  bad.append(f"{app}/package-lock.json")
+          if f'version: "{v}",' not in (root / "backend/src/routes/openapi.ts").read_text():
+              bad.append("backend/src/routes/openapi.ts")
+          if f"**Version {v}** ([release notes](docs/releases/{v}.md)" not in (root / "README.md").read_text():
+              bad.append("README.md version line")
+          if bad:
+              print(f"::error::Not at {v}: {', '.join(bad)}. scripts/bump-version.sh writes every copy.")
+              sys.exit(1)
+          PY
