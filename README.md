@@ -154,6 +154,23 @@ idempotent — safe to click again later, it only adds types you don't
 already have — so it's also how you pick up new ones added in a future
 update.
 
+### Duplicates
+
+The **Duplicates** page groups photos/videos with identical content (same
+checksum) at different paths. In each group you choose which copy to keep
+with **Keep this** (the first import is picked until you choose — it isn't
+always the right one), and each copy shows its path, import/modified/taken
+dates, asset and tags to help decide. Then clear the rest however suits:
+
+- **Keep only this** on a copy — keeps it, removes the others in that group.
+- **Delete the other copies** on a group — keeps the chosen copy.
+- **Delete all duplicates** — keeps the chosen copy in every group at once.
+- Tick **Select** on any copies (the first import included, across groups),
+  then **Delete selected**. Selecting every copy in a group warns first.
+
+Deleted copies go to [Trash](#trash--recovering-deleted-items) and can be
+restored from there.
+
 ### Bulk actions & saved searches
 
 The Gallery and Search pages have a "Select" toggle that turns each photo
