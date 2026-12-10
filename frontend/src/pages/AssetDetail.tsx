@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { Asset } from "../api/types";
 import MediaCard from "../components/MediaCard";
+import ObsidianNotes from "../components/ObsidianNotes";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 
@@ -513,6 +514,10 @@ export default function AssetDetail() {
           <p className="text-sm text-slate-500">No drawings for this asset or its type yet.</p>
         )}
       </section>
+
+      <div className="mt-8">
+        <ObsidianNotes assetId={asset.id} />
+      </div>
 
       <section className="glass mt-8 rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Maintenance</h2>

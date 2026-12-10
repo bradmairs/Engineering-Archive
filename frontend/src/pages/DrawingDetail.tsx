@@ -3,6 +3,7 @@ import { type FormEvent, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { Drawing, DrawingInput } from "../api/types";
+import ObsidianNotes from "../components/ObsidianNotes";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, titleCase } from "../lib/format";
 
@@ -527,6 +528,8 @@ export default function DrawingDetail() {
             )}
             {drawing.address && <p className="mt-1">{drawing.address}</p>}
           </div>
+
+          <ObsidianNotes drawingId={drawing.id} />
 
           {drawing.revisions.length > 0 && (
             <div className="glass rounded-lg p-4">
