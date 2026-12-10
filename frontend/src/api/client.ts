@@ -17,6 +17,7 @@ import type {
   LoginResult,
   MediaGeoItem,
   MediaItem,
+  NoteLink,
   Paginated,
   PublicShare,
   Role,
@@ -324,6 +325,12 @@ export const api = {
   },
 
 
+  noteLinks: {
+    list: (target: { assetId?: string; drawingId?: string }) => request<NoteLink[]>(`/note-links${qs(target)}`),
+    create: (data: { assetId?: string; drawingId?: string; url: string; label?: string }) =>
+      request<NoteLink>("/note-links", { method: "POST", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/note-links/${id}`, { method: "DELETE" }),
+  },
   drawings: {
     list: (params: { q?: string; assetTypeId?: string; assetId?: string; discipline?: string; status?: string } = {}) =>
       request<Drawing[]>(`/drawings${qs(params)}`),

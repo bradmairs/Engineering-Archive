@@ -360,3 +360,12 @@ export interface DrawingInput {
   assetTypeIds?: string[];
   assetIds?: string[];
 }
+
+export interface NoteLink {
+  id: string;
+  url: string;
+  label: string;
+  assetId: string | null;
+  drawingId: string | null;
+  createdAt: string;
+}

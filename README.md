@@ -561,6 +561,17 @@ Search and filters (asset type, discipline, status) are on the Drawings page;
 `/drawings?assetTypeId=…` and `?assetId=…` links filter by type or site.
 Viewers can browse and download; adding and editing is admin-only.
 
+### Obsidian notes
+
+Assets and drawings each have an **Obsidian notes** panel linking to notes
+in your Obsidian vault — click one and it opens in Obsidian (via an
+`obsidian://` link, so on any device with Obsidian installed). To add one
+(admin), either paste the note's URL (in Obsidian: right-click the note →
+**Copy Obsidian URL**) or type its path inside the vault (e.g.
+`Work/Sites/Hillcrest PS`) plus the vault's name, which the browser
+remembers. The label defaults to the note's name. Only `obsidian://` links
+are accepted, and the same note can't be linked twice to the same record.
+
 Standards (engineering specifications) used to live here; they moved to
 SirisOS and were removed in 2.0.0 along with their data and reference
 documents.

@@ -66,6 +66,7 @@ model Asset {
   siteVisitReports    SiteVisitReport[]
   shareLinks          ShareLink[]
   drawings            Drawing[]
+  noteLinks           NoteLink[]
 
   @@index([assetTypeId])
   @@index([parentId])
@@ -372,6 +373,8 @@ model Drawing {
   assetTypes AssetType[]
   assets     Asset[]
 
+  noteLinks NoteLink[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -389,4 +392,20 @@ model ScanRun {
   filesUpdated Int       @default(0)
   filesRemoved Int       @default(0)
   errors       String? // JSON array of { path, message }
+}
+
+// A link from an asset or drawing to a note in Brad's Obsidian vault, opened
+// in Obsidian via an obsidian:// URL. Exactly one of assetId/drawingId is set.
+model NoteLink {
+  id        String   @id @default(cuid())
+  url       String // always an obsidian:// URL (checked on save)
+  label     String
+  assetId   String?
+  asset     Asset?   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  drawingId String?
+  drawing   Drawing? @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([assetId])
+  @@index([drawingId])
 }
