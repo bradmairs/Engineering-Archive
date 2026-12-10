@@ -59,6 +59,17 @@ export default function Files() {
     onError: (err) => window.alert(apiErrorMessage(err, "Couldn't save the change.")),
   });
 
+  const summarize = useMutation({
+    mutationFn: (f: FileDocument) => api.files.aiSummary(f.id).then((r) => ({ file: f, summary: r.summary })),
+    onSuccess: ({ file, summary }) => {
+      const question = file.description ? "Replace the description with this?" : "Save it as the description?";
+      if (window.confirm(`AI summary of ${file.fileName}:\n\n${summary}\n\n${question}`)) {
+        editFile.mutate({ id: file.id, description: summary });
+      }
+    },
+    onError: (err) => window.alert(apiErrorMessage(err, "Couldn't summarise this file.")),
+  });
+
   const setLabel = useMutation({
     mutationFn: ({ id, revisionLabel }: { id: string; revisionLabel: string | null }) =>
       api.files.update(id, { revisionLabel }),
@@ -252,6 +263,15 @@ export default function Files() {
                             className="text-[11px] text-brand-600 hover:underline"
                           >
                             {f.description ? "Edit description" : "Add description"}
+                          </button>
+                        )}
+                        {isAdmin && stats?.aiEnabled && (
+                          <button
+                            onClick={() => summarize.mutate(f)}
+                            disabled={summarize.isPending}
+                            className="ml-2 text-[11px] text-brand-600 hover:underline disabled:opacity-50"
+                          >
+                            {summarize.isPending && summarize.variables?.id === f.id ? "Summarising…" : "Summarise (AI)"}
                           </button>
                         )}
                       </td>

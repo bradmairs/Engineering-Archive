@@ -25,7 +25,7 @@ function run(cmd: string, args: string[]): Promise<string> {
   });
 }
 
-async function firstPageImage(pdfPath: string): Promise<string | null> {
+export async function firstPageImage(pdfPath: string): Promise<string | null> {
   const dir = path.join(os.tmpdir(), `suggest-${randomUUID()}`);
   await fs.mkdir(dir, { recursive: true });
   try {
@@ -35,6 +35,11 @@ async function firstPageImage(pdfPath: string): Promise<string | null> {
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/** The text layer of a PDF's first pages, whitespace-collapsed; "" for a scan with no text. */
+export async function pdfText(pdfPath: string, pages = 2): Promise<string> {
+  return (await run("pdftotext", ["-l", String(pages), "-layout", pdfPath, "-"])).replace(/\s+/g, " ").trim();
 }
 
 /** Turns the model's reply into a safe base name (no extension, no path characters). */
@@ -120,7 +125,7 @@ export async function suggestDocumentName(relPath: string): Promise<Suggestion> 
     const image = await fs.readFile(abs, { encoding: "base64" }).catch(() => null);
     if (image) reply = await askOllama(PROMPT, [image]);
   } else if (ext === ".pdf") {
-    const text = (await run("pdftotext", ["-l", "2", "-layout", abs, "-"])).replace(/\s+/g, " ").trim();
+    const text = await pdfText(abs);
     if (text.length >= 60) {
       reply = await askOllama(`${PROMPT}\n\nDocument text (first pages):\n${text.slice(0, 3000)}`);
     } else {

@@ -290,6 +290,11 @@ export interface SearchResponse {
   assets: Asset[];
   media: MediaItem[];
   files: FileDocument[];
+  drawings: Omit<Drawing, "file">[];
+}
+
+export interface AskSearchResponse extends SearchResponse {
+  interpretation: { keywords: string[]; from?: string; to?: string };
 }
 
 export interface Stats {

@@ -4,6 +4,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { AiUnavailable, suggestDrawingDetails, summarizeDocument } from "../services/aiDocuments.js";
 import { logAction } from "../services/audit.js";
 import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fileOrganize.js";
 import { suggestDocumentName } from "../services/fileNameSuggest.js";
@@ -216,6 +217,30 @@ export default async function fileRoutes(app: FastifyInstance) {
     const result = await suggestDocumentName(item.relPath);
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     return { suggestedName: result.name };
+  });
+
+  /** Ollama reads the file's title block and suggests drawing register details (nothing is saved). */
+  app.post<{ Params: { id: string } }>("/api/files/:id/ai/drawing-details", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    try {
+      return { suggestion: await suggestDrawingDetails(item.relPath, item.fileName) };
+    } catch (err) {
+      if (err instanceof AiUnavailable) return reply.code(502).send({ error: err.message });
+      throw err;
+    }
+  });
+
+  /** Ollama's short summary of the file (nothing is saved; the UI offers it as the description). */
+  app.post<{ Params: { id: string } }>("/api/files/:id/ai/summary", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item) return reply.code(404).send({ error: "not found" });
+    try {
+      return { summary: await summarizeDocument(item.relPath, item.fileName) };
+    } catch (err) {
+      if (err instanceof AiUnavailable) return reply.code(502).send({ error: err.message });
+      throw err;
+    }
   });
 
   /**
