@@ -1,24 +1,10 @@
 import path from "node:path";
 import { config, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../config.js";
 import { prisma } from "../db.js";
-import { findAssetByFolderName } from "./assetMatch.js";
-import { sha1File } from "./checksum.js";
+import { fileDocumentData } from "./fileIngest.js";
 import { walk } from "./fsWalk.js";
 import { ingestMediaFile, runAiAnalysis } from "./mediaIngest.js";
 import { extractOcrText } from "./ocr.js";
-
-const CATEGORY_BY_EXT: Record<string, string> = {
-  ".dwg": "drawing",
-  ".dxf": "drawing",
-  ".pdf": "document",
-  ".doc": "document",
-  ".docx": "document",
-  ".txt": "document",
-  ".rtf": "document",
-  ".xls": "spreadsheet",
-  ".xlsx": "spreadsheet",
-  ".csv": "spreadsheet",
-};
 
 interface ScanStats {
   filesScanned: number;
@@ -110,21 +96,7 @@ export async function scanFiles(scanRunId: string): Promise<ScanStats> {
         continue;
       }
 
-      const assetId = await findAssetByFolderName(file.relPath);
-      const checksum = await sha1File(file.absPath).catch(() => undefined);
-      const ocrText = await extractOcrText(file.absPath, ext);
-
-      const data = {
-        fileName: path.basename(file.relPath),
-        fileSize: file.stat.size,
-        checksum,
-        mimeType: null,
-        category: CATEGORY_BY_EXT[ext] ?? "other",
-        modifiedAt: file.stat.mtime,
-        assetId: assetId ?? undefined,
-        ocrText,
-        ocrRanAt: config.ocrEnabled ? new Date() : undefined,
-      };
+      const data = await fileDocumentData(file.absPath, file.relPath, file.stat);
 
       if (existing) {
         // Keep a type someone already chose/confirmed; the extension-based

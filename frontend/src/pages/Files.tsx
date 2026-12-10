@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { FileDocument } from "../api/types";
 import { useAuth } from "../lib/AuthContext";
@@ -168,6 +168,11 @@ export default function Files() {
           />
           Unassigned only
         </label>
+        {isAdmin && (
+          <Link to="/upload?type=files" className="text-xs text-brand-600 hover:underline">
+            Upload files
+          </Link>
+        )}
         <a href={api.files.exportCsvUrl({ category, unassigned, q })} className="text-xs text-brand-600 hover:underline">
           Export CSV
         </a>

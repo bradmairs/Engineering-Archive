@@ -67,36 +67,42 @@ export async function moveFile(
   const baseName =
     opts.baseName === undefined ? item.fileName.slice(0, item.fileName.length - ext.length) : sanitizeBaseName(opts.baseName);
 
-  const join = (name: string) => (folder ? `${folder}/${name}` : name);
-  let fileName = `${baseName}${ext}`;
-  let relPath = join(fileName);
-  if (relPath === item.relPath) return { relPath, fileName, changed: false };
-
-  const root = path.resolve(config.filesRoot);
-  const inRoot = (rel: string) => {
-    const abs = path.resolve(root, rel);
-    return abs === root || abs.startsWith(root + path.sep) ? abs : null;
-  };
-
-  for (let n = 2; ; n++) {
-    const abs = inRoot(relPath);
-    if (!abs) throw new OrganizeError("that location is outside the files folder");
-    const taken =
-      (await existsOnDisk(abs)) || (await prisma.fileDocument.findUnique({ where: { relPath }, select: { id: true } }));
-    if (!taken) break;
-    // Same name in the same place as this very file is handled above; any
-    // other clash gets a numbered suffix.
-    fileName = `${baseName}-${n}${ext}`;
-    relPath = join(fileName);
+  if ((folder ? `${folder}/` : "") + `${baseName}${ext}` === item.relPath) {
+    return { relPath: item.relPath, fileName: item.fileName, changed: false };
   }
 
-  const from = inRoot(item.relPath);
-  const to = inRoot(relPath);
-  if (!from || !to) throw new OrganizeError("that location is outside the files folder");
+  const { relPath, fileName, absPath: to } = await availableRelPath(folder, baseName, ext);
+  const from = inFilesRoot(item.relPath);
+  if (!from) throw new OrganizeError("that location is outside the files folder");
 
   await fs.mkdir(path.dirname(to), { recursive: true });
   await fs.rename(from, to);
   return { relPath, fileName, changed: true };
+}
+
+/** Absolute path for a files-volume relative path, or null if it would land outside the volume. */
+export function inFilesRoot(rel: string): string | null {
+  const root = path.resolve(config.filesRoot);
+  const abs = path.resolve(root, rel);
+  return abs === root || abs.startsWith(root + path.sep) ? abs : null;
+}
+
+/**
+ * The first free `<folder>/<baseName><ext>` on the files volume — free on
+ * disk and in the database. Never overwrites: a clash gets "-2", "-3"….
+ * `folder` and `baseName` must already be normalized/sanitized.
+ */
+export async function availableRelPath(folder: string, baseName: string, ext: string) {
+  const join = (name: string) => (folder ? `${folder}/${name}` : name);
+  for (let n = 1; ; n++) {
+    const fileName = n === 1 ? `${baseName}${ext}` : `${baseName}-${n}${ext}`;
+    const relPath = join(fileName);
+    const absPath = inFilesRoot(relPath);
+    if (!absPath) throw new OrganizeError("that location is outside the files folder");
+    const taken =
+      (await existsOnDisk(absPath)) || (await prisma.fileDocument.findUnique({ where: { relPath }, select: { id: true } }));
+    if (!taken) return { relPath, fileName, absPath };
+  }
 }
 
 /** Undo for moveFile when the follow-up DB write fails. */

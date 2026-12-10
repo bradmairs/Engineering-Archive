@@ -227,6 +227,21 @@ export const api = {
       pageSize?: number;
     }) => request<Paginated<FileDocument>>(`/files${qs(params)}`),
     facets: () => request<{ folders: string[]; categories: string[] }>("/files/facets"),
+    upload: async (
+      file: File,
+      opts: { folder?: string; assetId?: string; category?: string; description?: string } = {},
+    ) => {
+      // Text fields go before the file: the server reads `folder` before it writes the file.
+      const form = new FormData();
+      for (const [key, value] of Object.entries(opts)) if (value) form.append(key, value);
+      form.append("file", file);
+      const res = await fetch(`${BASE}/files/upload`, { method: "POST", body: form });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+      }
+      return res.json() as Promise<FileDocument>;
+    },
     organize: (
       id: string,
       data: {
