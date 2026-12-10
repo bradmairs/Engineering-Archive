@@ -15,8 +15,8 @@ station, reservoir, pipeline, etc.) and **asset type**.
   map of geotagged assets (Leaflet), a bulk review queue for newly-scanned
   photos, duplicate-file detection, a global search box, an asset browser
   (with a parent/child tree), a file browser (with drawing revisions), a
-  direct upload page for capturing from a phone, and user/audit-log
-  management.
+  drawing register linked to asset types and assets, an upload page for
+  photos/videos and files, and user/audit-log management.
 - **Storage** — three separate volumes:
   - `MEDIA_ROOT` — your photos/videos (read from your NAS).
   - `FILES_ROOT` — general work files: drawings, reports, spreadsheets (read
@@ -271,28 +271,6 @@ the same as the APD project and photos land on it automatically, with
 `needsReview` left `true` since it's a fuzzy match. Passing `assetId`
 explicitly instead skips matching entirely and clears `needsReview`.
 
-### Siris Engineering Reviewer
-
-The [Siris Engineering Reviewer](https://github.com/bradmairs/siris-engineering-reviewer)
-app checks designs against engineering standards at review time, fetching
-each standard live from this archive rather than bundling its own copies —
-so updating a rule here in the **Standards** page is immediately live for
-Reviewer's next run, with no redeploy on its side. It reads:
-
-- `GET /api/external/standards` — every profile's summary fields (slug,
-  name, category, jurisdiction, extends, abstract)
-- `GET /api/external/standards/{slug}` — a single profile's full rule set,
-  shaped as `{ id, name, description, extends, abstract, rules: [...] }`
-  (`id` here is the slug)
-- `GET /api/external/standards/{slug}/documents` — the reference documents
-  attached to a profile
-- `GET /api/external/standards/{slug}/documents/{docId}` — downloads one of
-  those documents
-
-Create a **read**-scoped API key from the Integrations page, then set
-`SIRIS_ARCHIVE_BASE_URL` (this app's URL) and `SIRIS_ARCHIVE_API_KEY` (the
-key) in Reviewer's `.env`.
-
 ## Running with Docker (production)
 
 The app is designed to run in Docker on a Linux server, reading your NAS
@@ -546,57 +524,46 @@ listed underneath with who generated them and when, a download link, and
 an admin-only delete button. Deleting an asset also deletes its saved
 reports.
 
-## Standards (engineering specifications)
+## Drawings
 
-The **Standards** page is a separate store for engineering standards and
-design specifications — council design manuals, Melbourne Water
-requirements, AS/NZS clauses, that kind of thing — distinct from the
-general Files browser. Each standard ("profile") holds both a structured
-rule set and the source reference document(s) (PDF/spec) it was taken
-from:
+The **Drawings** page is the archive's drawing register. Each drawing has a
+drawing number, title, revision, discipline, status, drawing date,
+description and location, and is linked to:
 
-- **Metadata**: a slug (its public id), name, description, optional
-  category/jurisdiction, and an optional `extends` slug for profiles built
-  on a base profile.
-- **Rules**: edited as a YAML or JSON list in a plain textarea — each rule
-  is `{ id, parameter, value, title, document, clause, verified, note }`,
-  where `parameter` is a dotted key (e.g. `min_cover_m.road`) and `value`
-  is whatever JSON shape that rule needs (a number, string, or nested
-  object). This app never interprets `parameter`/`value` — it just stores
-  and serves them.
-- **Reference documents**: one or more uploaded PDFs/specs per profile,
-  stored under `APP_DATA_DIR/standards-docs/` (not the NAS volumes, since
-  these are admin-uploaded references rather than scanned site files).
+- **Asset types** it applies to — e.g. a standard wet-well arrangement for
+  every "Pump Station (Water)". A new asset type can be created right from the
+  drawing form.
+- **Assets** (specific sites) it's for.
 
-### Browsing standards (for people)
+The asset page lists every drawing linked to that asset **or** to its asset
+type, so a site's own drawings and its type's standard drawings show
+together.
 
-The Standards page opens as a library you can search and filter:
+**Files.** A drawing's file is an ordinary file on the files volume (so it's
+on the NAS and in its backups), shown in Files too. When adding a drawing
+you can upload a file (it lands in `Drawings/` unless you pick another
+folder; never overwriting), pick a file already in the archive, or add the
+file later. PDFs and images preview in the page; other types (DWG etc.)
+download. If files typed "drawing" exist that aren't drawings yet, the page
+offers to **Import** them in one step (title from the file's description or
+name, asset carried over). Removing a drawing removes only the register
+entry; its file stays in Files. If its file is deleted or disappears from the
+volume, the drawing stays with no file until you relink one.
 
-- **Standards tab** — cards with category/jurisdiction chips and a search
-  box that also looks inside rule text (title, parameter, clause, notes).
-- **Documents tab** — every uploaded reference document across all
-  standards, searchable by filename, description or standard.
-- **Standard page** — description, what it builds on / who builds on it,
-  its reference documents, and a readable rules table. Documents open in an
-  in-page viewer (PDFs and images; other types download), with "Open in new
-  tab" and "Download". A rule's `document` (e.g. "AS/NZS 3500.3") gets a
-  **View** shortcut when an uploaded file's name or description matches it.
-  For profiles with `extends`, **Applied** shows what the Reviewer will
-  actually use — the base rules with this profile's rules merged over them
-  by `parameter` (a child rule replaces a base rule with the same
-  parameter) — and **This profile only** shows just its own rules.
-- **Edit** (admin only, `/standards/<id>/edit`) is the metadata/rules/upload
-  form.
+**Revisions.** Drawings sharing a drawing number are revisions of each other
+and are listed on each one's page.
 
-The document viewer frames `/api/standards/<id>/documents/<docId>` from
-the same origin, so nginx serves just that route with
-`X-Frame-Options: SAMEORIGIN` / `frame-ancestors 'self'`; everything else
-stays `DENY`/`'none'`.
+**Location.** Click the map on the drawing form to drop a pin (drag to
+adjust), type coordinates, or use a linked asset's location. Located
+drawings appear on the Map page as amber squares.
 
-Reading is available to any signed-in user (viewer or admin); creating,
-editing, and uploading/deleting documents is admin-only, the same split as
-the Files browser. See **Integrations** below for how another app fetches
-these live over the API.
+Search and filters (asset type, discipline, status) are on the Drawings page;
+`/drawings?assetTypeId=…` and `?assetId=…` links filter by type or site.
+Viewers can browse and download; adding and editing is admin-only.
+
+Standards (engineering specifications) used to live here; they moved to
+SirisOS and were removed in 2.0.0 along with their data and reference
+documents.
 
 ## Backup & disaster recovery
 
@@ -830,7 +797,7 @@ Tests run against a disposable SQLite database under
 `backend/.vitest-data/` (migrated fresh each run, never your real data) and
 exercise the real Fastify app via in-process requests — no server actually
 binds a port. Coverage includes auth/sessions, two-factor authentication,
-media metadata edits, and the standards API.
+media metadata edits, duplicates, file uploads, drawings, and record editing.
 
 ## Configuration reference (backend)
 

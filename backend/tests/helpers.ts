@@ -18,8 +18,7 @@ export async function resetDb() {
   await prisma.apiKey.deleteMany();
   await prisma.mediaTag.deleteMany();
   await prisma.tag.deleteMany();
-  await prisma.standardsDocument.deleteMany();
-  await prisma.standardsProfile.deleteMany();
+  await prisma.drawing.deleteMany();
   await prisma.shareLink.deleteMany();
   await prisma.siteVisitReport.deleteMany();
   await prisma.mediaItem.deleteMany();

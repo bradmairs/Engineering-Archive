@@ -14,7 +14,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
     openapi: "3.0.3",
     info: {
       title: "Siris Engineering Archive",
-      version: "1.6.0",
+      version: "2.0.0",
       description: "Read-only status and lookup endpoints for the water engineering photo/file archive.",
     },
     servers: [{ url: config.publicBaseUrl }],
@@ -55,40 +55,6 @@ export default async function openapiRoutes(app: FastifyInstance) {
           operationId: "getAsset",
           summary: "A single asset with its most recent media",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
-        },
-      },
-      "/api/external/standards": {
-        get: {
-          operationId: "listStandards",
-          summary: "All engineering standards/specification profiles (summary fields only)",
-          responses: { "200": { description: "OK" } },
-        },
-      },
-      "/api/external/standards/{slug}": {
-        get: {
-          operationId: "getStandard",
-          summary: "A single standards profile, with its full rule set",
-          parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
-        },
-      },
-      "/api/external/standards/{slug}/documents": {
-        get: {
-          operationId: "listStandardDocuments",
-          summary: "Reference documents attached to a standards profile",
-          parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
-        },
-      },
-      "/api/external/standards/{slug}/documents/{docId}": {
-        get: {
-          operationId: "downloadStandardDocument",
-          summary: "Download a standards profile's reference document",
-          parameters: [
-            { name: "slug", in: "path", required: true, schema: { type: "string" } },
-            { name: "docId", in: "path", required: true, schema: { type: "string" } },
-          ],
           responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
         },
       },

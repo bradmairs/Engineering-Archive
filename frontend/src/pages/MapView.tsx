@@ -1,18 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LeafletEvent } from "leaflet";
 import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
-import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
-import markerIcon from "leaflet/dist/images/marker-icon.png";
-import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { useEffect, useMemo } from "react";
 import { GeoJSON as GeoJsonLayer, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import { Link } from "react-router-dom";
 import type { Asset, MediaGeoItem } from "../api/types";
 import { api } from "../api/client";
+import { drawingIcon } from "../lib/leafletSetup";
+import markerIconUrl from "leaflet/dist/images/marker-icon.png";
 import { useAuth } from "../lib/AuthContext";
 import { formatDate } from "../lib/format";
 
@@ -41,15 +39,6 @@ function extractLatLngs(geojson: GeoJSON.GeoJsonObject): [number, number][] {
   }
   return points;
 }
-
-// Leaflet's default marker icon URLs assume a classic asset pipeline and
-// break under Vite's bundling unless re-pointed at the bundled images.
-delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-});
 
 // Small teal dot for individual geotagged photos/videos, kept visually
 // distinct from the default pin used for asset (site) locations.
@@ -86,6 +75,7 @@ export default function MapView() {
     queryKey: ["media", "geo"],
     queryFn: () => api.media.geo(),
   });
+  const { data: drawings } = useQuery({ queryKey: ["drawings", {}], queryFn: () => api.drawings.list() });
 
   const movePin = useMutation({
     mutationFn: ({ id, gpsLat, gpsLon }: { id: string; gpsLat: number; gpsLon: number }) =>
@@ -111,6 +101,7 @@ export default function MapView() {
 
   const locatedAssets = (assets ?? []).filter((a) => a.lat !== null && a.lon !== null);
   const locatedMedia = geoMedia?.items ?? [];
+  const locatedDrawings = (drawings ?? []).filter((d) => d.lat !== null && d.lon !== null);
 
   const serviceAreas = useMemo(
     () =>
@@ -123,18 +114,32 @@ export default function MapView() {
   const positions: [number, number][] = [
     ...locatedAssets.map((a): [number, number] => [a.lat!, a.lon!]),
     ...locatedMedia.map((m): [number, number] => [m.gpsLat, m.gpsLon]),
+    ...locatedDrawings.map((d): [number, number] => [d.lat!, d.lon!]),
     ...serviceAreas.flatMap((s) => extractLatLngs(s.geojson)),
   ];
   const isLoading = assetsLoading || mediaLoading;
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold">Map</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Map</h1>
+        <div className="flex flex-wrap gap-3 text-xs text-slate-500">
+          <span className="flex items-center gap-1">
+            <img src={markerIconUrl} alt="" className="h-4" /> Assets
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-white bg-teal-600 shadow" /> Photos/videos
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-3 w-3 rounded-[3px] border-2 border-white bg-amber-600 shadow" /> Drawings
+          </span>
+        </div>
+      </div>
       {isLoading ? (
         <p className="text-slate-500">Loading…</p>
       ) : positions.length === 0 ? (
         <p className="text-slate-500">
-          Nothing to show yet. Add a latitude/longitude on an asset, or scan in some geotagged photos, to see them
+          Nothing to show yet. Add a latitude/longitude on an asset or drawing, or scan in some geotagged photos, to see them
           here.
         </p>
       ) : (
@@ -168,6 +173,21 @@ export default function MapView() {
                     </div>
                     <Link to={`/assets/${a.id}`} className="text-xs text-brand-600 hover:underline">
                       View asset →
+                    </Link>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+            {locatedDrawings.map((d) => (
+              <Marker key={d.id} position={[d.lat!, d.lon!]} icon={drawingIcon}>
+                <Popup>
+                  <div className="text-sm">
+                    <div className="font-medium">{d.title}</div>
+                    <div className="text-xs text-slate-500">
+                      {[d.drawingNumber, d.revision && `Rev ${d.revision}`].filter(Boolean).join(" · ") || "Drawing"}
+                    </div>
+                    <Link to={`/drawings/${d.id}`} className="text-xs text-brand-600 hover:underline">
+                      View drawing →
                     </Link>
                   </div>
                 </Popup>

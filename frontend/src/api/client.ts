@@ -7,6 +7,10 @@ import type {
   AuthSession,
   AuthUser,
   CsvImportResult,
+  Drawing,
+  DrawingDetail,
+  DrawingFacets,
+  DrawingInput,
   DuplicatesResponse,
   FileDocument,
   InspectionDue,
@@ -21,10 +25,6 @@ import type {
   SearchResponse,
   ShareLink,
   SiteVisitReport,
-  StandardsDocument,
-  StandardsLibraryDocument,
-  StandardsProfile,
-  StandardsProfileSummary,
   Stats,
   StorageStats,
   Tag,
@@ -323,78 +323,35 @@ export const api = {
     remove: (id: string) => request<void>(`/saved-searches/${id}`, { method: "DELETE" }),
   },
 
-  standards: {
-    list: () => request<{ items: StandardsProfileSummary[] }>("/standards"),
-    get: (id: string) => request<StandardsProfile>(`/standards/${id}`),
-    create: (data: {
-      slug: string;
-      name: string;
-      description?: string | null;
-      extendsSlug?: string | null;
-      abstract?: boolean;
-      category?: string | null;
-      jurisdiction?: string | null;
-      rulesYaml?: string;
-    }) => request<StandardsProfile>("/standards", { method: "POST", body: JSON.stringify(data) }),
-    update: (
-      id: string,
-      data: Partial<{
-        slug: string;
-        name: string;
-        description: string | null;
-        extendsSlug: string | null;
-        abstract: boolean;
-        category: string | null;
-        jurisdiction: string | null;
-        rulesYaml: string;
-      }>,
-    ) => request<StandardsProfile>(`/standards/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-    remove: (id: string) => request<void>(`/standards/${id}`, { method: "DELETE" }),
-    uploadDocument: async (id: string, file: File, description?: string): Promise<StandardsDocument> => {
+
+  drawings: {
+    list: (params: { q?: string; assetTypeId?: string; assetId?: string; discipline?: string; status?: string } = {}) =>
+      request<Drawing[]>(`/drawings${qs(params)}`),
+    get: (id: string) => request<DrawingDetail>(`/drawings/${id}`),
+    facets: () => request<DrawingFacets>("/drawings/facets"),
+    availableFiles: (q?: string) =>
+      request<{ id: string; fileName: string; relPath: string; category: string | null }[]>(
+        `/drawings/available-files${qs({ q })}`,
+      ),
+    create: (data: DrawingInput) => request<Drawing>("/drawings", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: string, data: DrawingInput) =>
+      request<Drawing>(`/drawings/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/drawings/${id}`, { method: "DELETE" }),
+    importFiles: () => request<{ created: number }>("/drawings/import-files", { method: "POST" }),
+    upload: async (file: File, data: DrawingInput, folder?: string) => {
+      // Fields before the file: the server reads them before writing it.
       const form = new FormData();
+      form.append("data", JSON.stringify(data));
+      if (folder) form.append("folder", folder);
       form.append("file", file);
-      if (description) form.append("description", description);
-      const res = await fetch(`${BASE}/standards/${id}/documents`, { method: "POST", body: form });
+      const res = await fetch(`${BASE}/drawings/upload`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
         throw new Error(`${res.status} ${res.statusText}: ${body}`);
       }
-      return res.json() as Promise<StandardsDocument>;
+      return res.json() as Promise<Drawing>;
     },
-    documents: () => request<{ items: StandardsLibraryDocument[] }>("/standard-documents"),
-    /** Like uploadDocument, but reports byte progress (fetch can't) for large PDFs. */
-    uploadDocumentWithProgress: (
-      id: string,
-      file: File,
-      description: string | undefined,
-      onProgress: (fraction: number) => void,
-    ) =>
-      new Promise<StandardsDocument>((resolve, reject) => {
-        const form = new FormData();
-        if (description) form.append("description", description);
-        form.append("file", file);
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", `${BASE}/standards/${id}/documents`);
-        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-        xhr.onerror = () => reject(new Error("Network error"));
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText));
-          let message = `${xhr.status} ${xhr.statusText}`;
-          try {
-            message = JSON.parse(xhr.responseText).error ?? message;
-          } catch {
-            // non-JSON error body (e.g. a proxy page) — keep the status text
-          }
-          reject(new Error(message));
-        };
-        xhr.send(form);
-      }),
-    documentDownloadUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}`,
-    documentViewUrl: (id: string, docId: string) => `${BASE}/standards/${id}/documents/${docId}?inline=1`,
-    removeDocument: (id: string, docId: string) =>
-      request<void>(`/standards/${id}/documents/${docId}`, { method: "DELETE" }),
   },
-
   upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
     const form = new FormData();
     form.append("file", file);
