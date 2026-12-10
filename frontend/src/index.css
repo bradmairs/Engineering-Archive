@@ -16,16 +16,17 @@
   --wall-tint-2: rgba(95, 211, 255, 0.05);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --glass-fill: rgba(13, 19, 26, 0.66);
-    --glass-border: rgba(95, 211, 255, 0.14);
-    --glass-blur: 22px;
-    --glass-sat: 160%;
-    --glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 14px 36px rgba(0, 0, 0, 0.55);
-    --wall-tint-1: rgba(11, 58, 92, 0.5);
-    --wall-tint-2: rgba(13, 87, 112, 0.35);
-  }
+/* Dark mode follows the `dark` class on <html>, set from the theme toggle
+   (System/Light/Dark) by public/theme-init.js and lib/theme.ts. */
+:root.dark {
+  color-scheme: dark;
+  --glass-fill: rgba(13, 19, 26, 0.66);
+  --glass-border: rgba(95, 211, 255, 0.14);
+  --glass-blur: 22px;
+  --glass-sat: 160%;
+  --glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 14px 36px rgba(0, 0, 0, 0.55);
+  --wall-tint-1: rgba(11, 58, 92, 0.5);
+  --wall-tint-2: rgba(13, 87, 112, 0.35);
 }
 
 body {
@@ -40,10 +41,8 @@ body {
   background-attachment: fixed;
 }
 
-@media (prefers-color-scheme: dark) {
-  body {
-    background-color: #0b0f14;
-  }
+.dark body {
+  background-color: #0b0f14;
 }
 
 @layer components {
@@ -63,10 +62,8 @@ body {
     .glass {
       background: #f7fbfd;
     }
-    @media (prefers-color-scheme: dark) {
-      .glass {
-        background: #11161d;
-      }
+    .dark .glass {
+      background: #11161d;
     }
   }
 
