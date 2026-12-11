@@ -28,6 +28,8 @@ const Review = lazy(() => import("./pages/Review"));
 const Search = lazy(() => import("./pages/Search"));
 const Drawings = lazy(() => import("./pages/Drawings"));
 const DrawingDetail = lazy(() => import("./pages/DrawingDetail"));
+const DrawingSetUpload = lazy(() => import("./pages/DrawingSetUpload"));
+const DrawingSetReview = lazy(() => import("./pages/DrawingSetReview"));
 const Trash = lazy(() => import("./pages/Trash"));
 const Upload = lazy(() => import("./pages/Upload"));
 const Users = lazy(() => import("./pages/Users"));
@@ -98,6 +100,8 @@ export default function App() {
               <Route path="/drawings" element={<Drawings />} />
               <Route path="/drawings/new" element={<RequireAdmin><DrawingDetail /></RequireAdmin>} />
               <Route path="/drawings/:id" element={<DrawingDetail />} />
+              <Route path="/drawings/sets/new" element={<RequireAdmin><DrawingSetUpload /></RequireAdmin>} />
+              <Route path="/drawings/sets/:id" element={<DrawingSetReview />} />
               <Route path="/duplicates" element={<Duplicates />} />
               <Route
                 path="/integrations"

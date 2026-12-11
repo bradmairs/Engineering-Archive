@@ -24,6 +24,11 @@ export default function Drawings() {
   const { data: facets } = useQuery({ queryKey: ["drawing-facets"], queryFn: api.drawings.facets });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
   const { data: assets } = useQuery({ queryKey: ["assets"], queryFn: () => api.assets.list() });
+  const { data: sets } = useQuery({
+    queryKey: ["drawing-sets"],
+    queryFn: api.drawingSets.list,
+    refetchInterval: (q) => (q.state.data?.some((s) => s.status === "processing") ? 2000 : false),
+  });
 
   const importFiles = useMutation({
     mutationFn: api.drawings.importFiles,
@@ -53,14 +58,56 @@ export default function Drawings() {
           </p>
         </div>
         {isAdmin && (
-          <Link
-            to="/drawings/new"
-            className="rounded-full bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700 shadow-glow"
-          >
-            Add drawing
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/drawings/sets/new"
+              className="rounded-full border border-slate-300 px-4 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Upload drawing sets
+            </Link>
+            <Link
+              to="/drawings/new"
+              className="rounded-full bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700 shadow-glow"
+            >
+              Add drawing
+            </Link>
+          </div>
         )}
       </div>
+
+      {!!sets?.length && (
+        <section className="glass rounded-lg p-3">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Drawing sets</h2>
+          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            {sets.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <Link to={`/drawings/sets/${s.id}`} className="min-w-0 truncate text-brand-600 hover:underline">
+                  {s.name}
+                </Link>
+                <span className="flex items-center gap-2 text-xs text-slate-500">
+                  {s.status === "processing" ? (
+                    <>
+                      <span className="inline-block h-1.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                        <span
+                          className="block h-full bg-brand-500"
+                          style={{ width: `${s.sheetCount ? Math.round((s.progress / s.sheetCount) * 100) : 5}%` }}
+                        />
+                      </span>
+                      Processing {s.progress}/{s.sheetCount || "…"}
+                    </>
+                  ) : s.status === "failed" ? (
+                    <span className="text-red-600 dark:text-red-400">Failed</span>
+                  ) : (
+                    <>
+                      {s._count?.drawings ?? s.sheetCount} sheets{s.aiNamed ? " · AI-named" : ""} · {formatDate(s.createdAt)}
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {isAdmin && !!facets?.unlinkedFiles && (
         <div className="glass flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">

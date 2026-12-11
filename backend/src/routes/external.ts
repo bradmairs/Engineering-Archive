@@ -22,6 +22,7 @@ function drawingSummary(d: DrawingRow) {
     assetTypes: d.assetTypes.map((t) => t.label),
     assets: d.assets.map((a) => ({ id: a.id, name: a.name })),
     fileName: d.file?.fileName ?? null,
+    set: d.set ? { name: d.set.name, sheet: d.sheetNumber, of: d.set.sheetCount } : null,
   };
 }
 

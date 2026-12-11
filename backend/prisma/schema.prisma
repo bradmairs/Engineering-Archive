@@ -188,7 +188,8 @@ model FileDocument {
   ocrText  String?
   ocrRanAt DateTime?
 
-  drawing Drawing?
+  drawing    Drawing?
+  drawingSet DrawingSet? @relation("DrawingSetFile")
 
   @@index([assetId])
   @@index([category])
@@ -370,6 +371,11 @@ model Drawing {
   fileId String?       @unique
   file   FileDocument? @relation(fields: [fileId], references: [id], onDelete: SetNull)
 
+  // A sheet split out of an uploaded drawing set (see DrawingSet), if it came from one.
+  setId       String?
+  set         DrawingSet? @relation(fields: [setId], references: [id], onDelete: SetNull)
+  sheetNumber Int?
+
   assetTypes AssetType[]
   assets     Asset[]
 
@@ -379,6 +385,7 @@ model Drawing {
   updatedAt DateTime @updatedAt
 
   @@index([drawingNumber])
+  @@index([setId])
 }
 
 model ScanRun {
@@ -408,4 +415,28 @@ model NoteLink {
 
   @@index([assetId])
   @@index([drawingId])
+}
+
+// A multi-sheet drawing set uploaded as one PDF. Processing splits it into one
+// Drawing per sheet (each with its own file on the files volume) and names the
+// sheets and the set — by Ollama when AI is on, else from title-block text.
+// Everything it fills in stays editable.
+model DrawingSet {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  status      String  @default("processing") // processing | ready | failed
+  sheetCount  Int     @default(0)
+  progress    Int     @default(0) // sheets processed so far
+  aiNamed     Boolean @default(false)
+  error       String?
+
+  // The original, unsplit PDF.
+  fileId String?       @unique
+  file   FileDocument? @relation("DrawingSetFile", fields: [fileId], references: [id], onDelete: SetNull)
+
+  drawings Drawing[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

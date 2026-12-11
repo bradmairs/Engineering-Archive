@@ -9,6 +9,7 @@ import assetRoutes from "./routes/assets.js";
 import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
 import backupRoutes from "./routes/backup.js";
+import drawingSetRoutes from "./routes/drawingSets.js";
 import drawingRoutes from "./routes/drawings.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
@@ -28,6 +29,7 @@ import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
 import userRoutes from "./routes/users.js";
 import { ensureAdminUser } from "./services/bootstrapAdmin.js";
+import { failInterruptedSets } from "./services/drawingSets.js";
 import { removeRetiredStandardsDocs } from "./services/retiredStandards.js";
 import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
@@ -77,6 +79,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(reportRoutes);
     await protectedApp.register(uploadRoutes);
     await protectedApp.register(drawingRoutes);
+    await protectedApp.register(drawingSetRoutes);
     await protectedApp.register(noteLinkRoutes);
 
     // Admin-only, regardless of HTTP method — these expose or manage things
@@ -110,6 +113,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await removeRetiredStandardsDocs()
     .then((n) => n && app.log.info(`Standards were removed in 2.0.0: deleted ${n} old reference document(s) from standards-docs`))
     .catch((err) => app.log.warn({ err }, "removing old standards documents failed"));
+  await failInterruptedSets()
+    .then((n) => n && app.log.warn(`${n} drawing set(s) were mid-processing at shutdown; marked failed`))
+    .catch((err) => app.log.warn({ err }, "checking interrupted drawing sets failed"));
 
   return app;
 }
