@@ -28,6 +28,8 @@ export default async function statsRoutes(app: FastifyInstance) {
       byAssetType,
       aiAnalyzed,
       aiSuggestionsPending,
+      totalDrawings,
+      totalDrawingSets,
     ] = await Promise.all([
       prisma.mediaItem.count({ where: { deletedAt: null } }),
       prisma.mediaItem.count({ where: { deletedAt: null, kind: "PHOTO" } }),
@@ -42,6 +44,8 @@ export default async function statsRoutes(app: FastifyInstance) {
       }),
       prisma.mediaItem.count({ where: { deletedAt: null, aiAnalyzedAt: { not: null } } }),
       prisma.mediaItem.count({ where: { deletedAt: null, aiSuggestedName: { not: null } } }),
+      prisma.drawing.count(),
+      prisma.drawingSet.count(),
     ]);
 
     return {
@@ -58,7 +62,54 @@ export default async function statsRoutes(app: FastifyInstance) {
       aiAnalyzed,
       aiSuggestionsPending,
       ocrEnabled: config.ocrEnabled,
+      totalDrawings,
+      totalDrawingSets,
     };
+  });
+
+  /**
+   * The Dashboard's activity widgets: what was added each day for the last
+   * `days` (bucketed in the viewer's time zone, `tzOffset` = the browser's
+   * getTimezoneOffset()), the latest photos/videos and drawings.
+   */
+  app.get<{ Querystring: { days?: string; tzOffset?: string } }>("/api/stats/activity", async (req) => {
+    const days = Math.min(90, Math.max(7, Number(req.query.days) || 30));
+    const offsetMs = (Number(req.query.tzOffset) || 0) * 60_000;
+    const localDay = (d: Date) => new Date(d.getTime() - offsetMs).toISOString().slice(0, 10);
+    const todayLocal = localDay(new Date());
+    const start = new Date(Date.parse(`${todayLocal}T00:00:00Z`) + offsetMs - (days - 1) * 86_400_000);
+
+    const [media, files, drawings, recentMedia, recentDrawings] = await Promise.all([
+      prisma.mediaItem.findMany({ where: { deletedAt: null, importedAt: { gte: start } }, select: { importedAt: true } }),
+      prisma.fileDocument.findMany({ where: { importedAt: { gte: start } }, select: { importedAt: true } }),
+      prisma.drawing.findMany({ where: { createdAt: { gte: start } }, select: { createdAt: true } }),
+      prisma.mediaItem.findMany({
+        where: { deletedAt: null, thumbnailPath: { not: null } },
+        orderBy: { importedAt: "desc" },
+        take: 10,
+        select: { id: true, fileName: true, kind: true, thumbnailPath: true, importedAt: true, capturedAt: true, asset: { select: { id: true, name: true } } },
+      }),
+      prisma.drawing.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 6,
+        select: { id: true, title: true, drawingNumber: true, revision: true, createdAt: true, set: { select: { id: true, name: true } } },
+      }),
+    ]);
+
+    const series = new Map<string, { date: string; media: number; files: number; drawings: number }>();
+    for (let i = 0; i < days; i++) {
+      const date = new Date(Date.parse(`${todayLocal}T00:00:00Z`) - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10);
+      series.set(date, { date, media: 0, files: 0, drawings: 0 });
+    }
+    const bump = (d: Date, key: "media" | "files" | "drawings") => {
+      const row = series.get(localDay(d));
+      if (row) row[key]++;
+    };
+    media.forEach((m) => bump(m.importedAt, "media"));
+    files.forEach((f) => bump(f.importedAt, "files"));
+    drawings.forEach((d) => bump(d.createdAt, "drawings"));
+
+    return { days: [...series.values()], recentMedia, recentDrawings };
   });
 
   /** Storage/disk usage breakdown for the Dashboard's storage widget. */

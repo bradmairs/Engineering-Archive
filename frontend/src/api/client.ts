@@ -1,4 +1,5 @@
 import type {
+  ActivityStats,
   ApiKey,
   ApiKeyCreated,
   Asset,
@@ -75,6 +76,8 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
 export const api = {
   stats: Object.assign(() => request<Stats>("/stats"), {
     storage: () => request<StorageStats>("/stats/storage"),
+    activity: (days = 30) =>
+      request<ActivityStats>(`/stats/activity${qs({ days, tzOffset: new Date().getTimezoneOffset() })}`),
   }),
   search: (q: string) => request<SearchResponse>(`/search${qs({ q })}`),
   askSearch: (question: string) => request<AskSearchResponse>(`/search/ask${qs({ question })}`),

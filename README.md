@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.3.0** ([release notes](docs/releases/2.3.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.4.0** ([release notes](docs/releases/2.4.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -757,16 +757,31 @@ CSV" — feed it a CSV using the same columns the export produces (only
 Handy for seeding a whole asset register at once from a spreadsheet you
 already have, or bulk-updating GPS coordinates/descriptions later.
 
-## Storage dashboard & maintenance scheduling
+## Dashboard & maintenance scheduling
 
-The Dashboard has two extra widgets once there's data to show:
+The Dashboard is a page of widgets:
 
+- **Greeting and "needs attention"** — quick actions (Upload, Drawing set,
+  Scan media/files) and chips for whatever wants you: items to review,
+  overdue inspections, drawing sets processing or failed, a failed scan —
+  or "All caught up".
+- **Totals** — photos/videos, files, drawings, assets and the review queue,
+  each with a 30-day trend line and what was added this week.
+- **Archive activity** — what was added each day for the last 30 days
+  (photos/videos, files, drawings), with a per-day tooltip. Days follow your
+  browser's time zone.
+- **Organisation progress** — rings for media reviewed, media on an asset,
+  files reviewed, and AI-described photos (or drawings ready).
+- **Latest photos & videos**, **Assets by type** (donut in each type's
+  colour), **Recent drawings** (with sets still processing), **Recent
+  activity** (admins; changes from the audit log, sign-ins left out) and
+  **Scans**.
 - **Storage** — total space used by media and by files, the largest assets
-  by combined size (linked straight to each one), and a free/total disk
-  gauge for each of the `MEDIA_ROOT`/`FILES_ROOT` volumes that turns red
-  once free space drops below 10%. Disk usage needs the container's
+  by combined size (linked straight to each one), and a gauge for each of the
+  `MEDIA_ROOT`/`FILES_ROOT` volumes that turns red with a "running low"
+  label once free space drops below 10%. Disk usage needs the container's
   filesystem to support `statfs`, which it just quietly omits if not.
-- **Inspections due** — for any asset with a maintenance interval set (see
+- **Inspections** — for any asset with a maintenance interval set (see
   below), the ones coming up soonest, with overdue ones called out.
 
 An asset's detail page has a **Maintenance** section (admin-editable) to
