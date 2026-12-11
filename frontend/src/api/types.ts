@@ -311,6 +311,36 @@ export interface Stats {
   aiAnalyzed: number;
   aiSuggestionsPending: number;
   ocrEnabled: boolean;
+  totalDrawings: number;
+  totalDrawingSets: number;
+}
+
+export interface ActivityDay {
+  date: string;
+  media: number;
+  files: number;
+  drawings: number;
+}
+
+export interface ActivityStats {
+  days: ActivityDay[];
+  recentMedia: {
+    id: string;
+    fileName: string;
+    kind: MediaKind;
+    thumbnailPath: string | null;
+    importedAt: string;
+    capturedAt: string | null;
+    asset: { id: string; name: string } | null;
+  }[];
+  recentDrawings: {
+    id: string;
+    title: string;
+    drawingNumber: string | null;
+    revision: string | null;
+    createdAt: string;
+    set: { id: string; name: string } | null;
+  }[];
 }
 
 export interface CsvImportResult {
