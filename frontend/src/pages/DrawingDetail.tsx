@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
-import type { Drawing, DrawingInput } from "../api/types";
+import type { Drawing, DrawingInput, DrawingSet } from "../api/types";
+import NewAssetInline from "../components/NewAssetInline";
 import ObsidianNotes from "../components/ObsidianNotes";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, titleCase } from "../lib/format";
@@ -21,7 +22,9 @@ function slugify(label: string) {
 
 type FileChoice = "upload" | "existing" | "none";
 
-function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: Drawing) => void }) {
+type Saved = Drawing | (DrawingSet & { kind: "set" });
+
+function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: Saved) => void }) {
   const queryClient = useQueryClient();
   const { data: facets } = useQuery({ queryKey: ["drawing-facets"], queryFn: api.drawings.facets });
   const { data: assetTypes } = useQuery({ queryKey: ["asset-types"], queryFn: api.assetTypes.list });
@@ -312,6 +315,9 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
             ))}
             {!visibleAssets.length && <p className="text-sm text-slate-500">No matching assets.</p>}
           </div>
+          <div className="mt-2">
+            <NewAssetInline onCreated={(a) => setAssetIds((ids) => [...ids, a.id])} />
+          </div>
         </div>
       </section>
 
@@ -421,7 +427,19 @@ export default function DrawingDetail() {
           ← Drawings
         </Link>
         <h1 className="mb-4 text-xl font-semibold">Add a drawing</h1>
-        <DrawingForm onDone={(saved) => navigate(saved ? `/drawings/${saved.id}` : "/drawings")} />
+        <p className="mb-4 text-sm text-slate-500">
+          A PDF with several sheets is split into one drawing per sheet and named automatically — you can review and
+          edit every name afterwards. To upload several sets at once, use{" "}
+          <Link to="/drawings/sets/new" className="text-brand-600 hover:underline">
+            Upload drawing sets
+          </Link>
+          .
+        </p>
+        <DrawingForm
+          onDone={(saved) =>
+            navigate(!saved ? "/drawings" : "kind" in saved ? `/drawings/sets/${saved.id}` : `/drawings/${saved.id}`)
+          }
+        />
       </div>
     );
   }
@@ -457,6 +475,14 @@ export default function DrawingDetail() {
             {[drawing.drawingNumber, drawing.revision && `Rev ${drawing.revision}`].filter(Boolean).join(" · ") || "No drawing number"}
           </p>
           <h1 className="text-xl font-semibold">{drawing.title}</h1>
+          {drawing.set && (
+            <p className="text-sm text-slate-500">
+              Sheet {drawing.sheetNumber} of {drawing.set.sheetCount} in{" "}
+              <Link to={`/drawings/sets/${drawing.set.id}`} className="text-brand-600 hover:underline">
+                {drawing.set.name}
+              </Link>
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
             {drawing.status && (
               <span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">

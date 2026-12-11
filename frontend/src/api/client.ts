@@ -12,6 +12,8 @@ import type {
   DrawingDetail,
   DrawingFacets,
   DrawingInput,
+  DrawingSet,
+  DrawingSetDetail,
   DuplicatesResponse,
   FileDocument,
   InspectionDue,
@@ -364,8 +366,37 @@ export const api = {
         const body = await res.text().catch(() => "");
         throw new Error(`${res.status} ${res.statusText}: ${body}`);
       }
-      return res.json() as Promise<Drawing>;
+      // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
+      return res.json() as Promise<Drawing | (DrawingSet & { kind: "set" })>;
     },
+  },
+  drawingSets: {
+    list: () => request<DrawingSet[]>("/drawing-sets"),
+    get: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}`),
+    upload: async (file: File, links: { assetTypeIds?: string[]; assetIds?: string[] }) => {
+      const form = new FormData();
+      form.append("data", JSON.stringify(links));
+      form.append("file", file);
+      const res = await fetch(`${BASE}/drawing-sets/upload`, { method: "POST", body: form });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+      }
+      return res.json() as Promise<DrawingSetDetail>;
+    },
+    update: (
+      id: string,
+      data: {
+        name?: string;
+        description?: string | null;
+        renameFiles?: boolean;
+        assetTypeIds?: string[];
+        assetIds?: string[];
+        drawings?: ({ id: string } & DrawingInput)[];
+      },
+    ) => request<DrawingSetDetail>(`/drawing-sets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    renameWithAi: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}/rename-with-ai`, { method: "POST" }),
+    remove: (id: string) => request<void>(`/drawing-sets/${id}`, { method: "DELETE" }),
   },
   upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
     const form = new FormData();

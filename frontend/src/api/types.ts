@@ -333,6 +333,9 @@ export interface Drawing {
   address: string | null;
   fileId: string | null;
   file: { id: string; fileName: string; relPath: string; fileSize: number } | null;
+  setId: string | null;
+  sheetNumber: number | null;
+  set: { id: string; name: string; sheetCount: number } | null;
   assetTypes: { id: string; label: string; color: string | null }[];
   assets: { id: string; name: string }[];
   createdAt: string;
@@ -373,4 +376,26 @@ export interface NoteLink {
   assetId: string | null;
   drawingId: string | null;
   createdAt: string;
+}
+
+export type DrawingSetStatus = "processing" | "ready" | "failed";
+
+export interface DrawingSet {
+  id: string;
+  name: string;
+  description: string | null;
+  status: DrawingSetStatus;
+  sheetCount: number;
+  progress: number;
+  aiNamed: boolean;
+  error: string | null;
+  fileId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { drawings: number };
+}
+
+export interface DrawingSetDetail extends DrawingSet {
+  file: { id: string; fileName: string; relPath: string; fileSize: number } | null;
+  drawings: Drawing[];
 }

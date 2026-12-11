@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.2.1** ([release notes](docs/releases/2.2.1.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.3.0** ([release notes](docs/releases/2.3.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -582,6 +582,28 @@ offers to **Import** them in one step (title from the file's description or
 name, asset carried over). Removing a drawing removes only the register
 entry; its file stays in Files. If its file is deleted or disappears from the
 volume, the drawing stays with no file until you relink one.
+
+**Drawing sets (bulk upload).** **Upload drawing sets** on the Drawings page
+takes one or more PDF sets. Each is saved to the files volume and split into
+one drawing per sheet. With AI enabled, your Ollama model reads every
+sheet's title block — its text, plus a picture of the sheet when there's
+little text — for the drawing number, title, revision, discipline, status
+and date, then names the whole set from its sheets and cover page. Without
+AI, sheets are named from the "DRAWING NO", "REV" and "TITLE" labels found
+in the title block ("Sheet N" otherwise) and the set keeps its file name.
+Processing runs in the background, one set at a time, with progress shown.
+
+Nothing is final: the set's page lets you edit the set name and description
+and every sheet's fields in one table, link asset types/assets (including a
+**+ New asset** made on the spot) to every sheet, and **Re-run AI naming**.
+Saving renames the files to match by default —
+`Drawings/<set name>/<number> <title>.pdf`, next to the original PDF, never
+overwriting — or untick it to leave the files where they are. Deleting a set
+removes it and its sheets from Drawings; the files stay in Files. A PDF with
+several sheets uploaded through **Add drawing** is treated the same way: it
+becomes a set and opens its review page.
+
+The drawing form's Assets list also has **+ New asset**, like File Review.
 
 **Revisions.** Drawings sharing a drawing number are revisions of each other
 and are listed on each one's page.

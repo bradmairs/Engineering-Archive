@@ -307,8 +307,15 @@ export default async function assetRoutes(app: FastifyInstance) {
     return asset;
   });
 
-  app.post<{ Body: AssetBody }>("/api/assets", async (req, reply) => {
-    const asset = await prisma.asset.create({ data: req.body });
+  app.post<{ Body: Record<string, unknown> }>("/api/assets", async (req, reply) => {
+    let data: AssetPatch;
+    try {
+      // Same whitelist and checks as editing; a new asset has no children, so any existing parent is fine.
+      data = await parseAssetPatch("", { ...(req.body ?? {}), name: req.body?.name ?? "" });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+    const asset = await prisma.asset.create({ data: { ...data, name: data.name! } });
     await logAction(req, "asset.create", "Asset", asset.id, { name: asset.name });
     return reply.code(201).send(asset);
   });

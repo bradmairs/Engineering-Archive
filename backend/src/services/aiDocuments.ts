@@ -83,10 +83,15 @@ export function cleanDrawingDetails(raw: Record<string, unknown>): DrawingDetail
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v)) as DrawingDetailSuggestion;
 }
 
-/** Reads a drawing's title block (text or image) and suggests its register details. Nothing is saved. */
-export async function suggestDrawingDetails(relPath: string, fileName: string): Promise<DrawingDetailSuggestion> {
-  requireAi();
-  const input = await readForModel(relPath, 1);
+export function aiEnabled(): boolean {
+  return config.aiVisionEnabled && !!config.ollamaVisionModel;
+}
+
+/** Asks the model for register details from one drawing's text and/or image (its title block). Null on no/odd answer. */
+export async function drawingDetailsFrom(
+  input: { text?: string; images?: string[] },
+  fileName: string,
+): Promise<DrawingDetailSuggestion | null> {
   const prompt =
     "You are reading an engineering drawing for a water/wastewater drawing register. From its title block and " +
     "content, reply with ONLY a JSON object with these keys (use null when not clearly stated — never guess):\n" +
@@ -97,10 +102,44 @@ export async function suggestDrawingDetails(relPath: string, fileName: string): 
     `File name: ${fileName}` +
     (input.text ? `\n\nDrawing text:\n${input.text}` : "");
   const reply = await askOllama(prompt, input.images ?? [], 120_000);
-  if (!reply) throw new AiUnavailable("The AI model didn't answer — try again");
-  const parsed = extractJsonObject(reply);
-  if (!parsed) throw new AiUnavailable("The AI model's answer couldn't be read — try again");
-  return cleanDrawingDetails(parsed);
+  const parsed = reply ? extractJsonObject(reply) : null;
+  return parsed ? cleanDrawingDetails(parsed) : null;
+}
+
+/** Reads a drawing's title block (text or image) and suggests its register details. Nothing is saved. */
+export async function suggestDrawingDetails(relPath: string, fileName: string): Promise<DrawingDetailSuggestion> {
+  requireAi();
+  const input = await readForModel(relPath, 1);
+  const details = await drawingDetailsFrom(input, fileName);
+  if (!details) throw new AiUnavailable("The AI model's answer couldn't be read — try again");
+  return details;
+}
+
+/** Names a whole drawing set from its sheets (and its cover sheet's text). Null on no/odd answer. */
+export async function nameDrawingSet(
+  sheets: { drawingNumber?: string | null; title: string }[],
+  coverText: string,
+  fileName: string,
+): Promise<{ name: string; description?: string } | null> {
+  const list = sheets
+    .slice(0, 80)
+    .map((d, i) => `${i + 1}. ${d.drawingNumber ? `${d.drawingNumber} — ` : ""}${d.title}`)
+    .join("\n");
+  const reply = await askOllama(
+    "These are the sheets of one engineering drawing set from a water/wastewater archive. Reply with ONLY a JSON " +
+      'object {"name": the set\'s name as an engineer would file it — project or site, scope, and set type, at most ' +
+      '10 words, e.g. "Hillcrest Pump Station Upgrade — Mechanical Drawings"; "description": one sentence on what ' +
+      "the set covers}.\n" +
+      `Uploaded file name: ${fileName}\nSheets:\n${list}` +
+      (coverText ? `\n\nCover sheet text:\n${coverText.slice(0, 3000)}` : ""),
+    [],
+    120_000,
+  );
+  const parsed = reply ? extractJsonObject(reply) : null;
+  const name = parsed && shortText(parsed.name, 150);
+  if (!name) return null;
+  const description = shortText(parsed.description, 600);
+  return description ? { name, description } : { name };
 }
 
 /** A short plain-English summary of a document or drawing. */

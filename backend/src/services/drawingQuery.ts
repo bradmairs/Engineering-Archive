@@ -4,6 +4,7 @@ export const DRAWING_INCLUDE = {
   assetTypes: { select: { id: true, label: true, color: true }, orderBy: { label: "asc" } },
   assets: { where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } },
   file: { select: { id: true, fileName: true, relPath: true, fileSize: true } },
+  set: { select: { id: true, name: true, sheetCount: true } },
 } as const;
 
 export interface DrawingFilters {
