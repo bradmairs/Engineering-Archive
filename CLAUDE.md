@@ -6,6 +6,21 @@
 - Merging a `VERSION` change tags `v<version>` and publishes the GitHub release by itself.
 - **Merge and deploy automatically**: open the pull request, wait for CI to go green, merge it (squash) and deploy, without being asked. Never merge red.
 
+## Native apps: As-Built (Brad's standing instruction)
+
+Every feature and change here is also built into **As-Built**, the native iPhone/iPad/Mac app (public repo
+`bradmairs/As-Built`, SwiftUI, a client of this app's REST API). The repos are linked:
+
+- Every release here opens a "Port Engineering Archive x.y.z" issue in As-Built (its Upstream workflow), carrying the
+  release notes. So **fill in the `## As-Built` section of every release note**: what the native apps need (new or
+  changed endpoints/fields, the new feature as a user sees it), or "Nothing native" for server internals or web styling.
+- Keep the API easy to port: when changing a response shape, prefer adding fields over renaming or removing them. A
+  breaking change needs an As-Built update shipped with it.
+- When a session here finishes a user-facing feature, port it to As-Built too, unless Brad says otherwise: attach the
+  repo (owner `bradmairs`, repo `As-Built`, push access), follow its `CLAUDE.md` and `docs/porting.md`, and open its
+  own pull request (its own version). Porting usually needs extra, separate work, since a web page becomes native
+  screens, not a copy. If it can't be done in the same session, the port issue keeps it on the list.
+
 ## Siris: record what you build (Brad's standing instruction)
 
 Siris is Brad's second brain, the private repo `bradmairs/Siris-Second-Brain`, and his manual for rebuilding everything. When a session in this repo builds, changes, deploys or retires a feature, record it in Siris before finishing, without being asked:

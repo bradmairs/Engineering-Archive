@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.0** ([release notes](docs/releases/2.4.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.4.1** ([release notes](docs/releases/2.4.1.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -848,6 +848,16 @@ an install icon in the address bar. This only caches the app shell
 are always live, never cached, so you always see current data and it
 still requires a network connection to actually load your archive (this
 isn't an offline-capable app, just an installable one).
+
+## Native apps (As-Built)
+
+[**As-Built**](https://github.com/bradmairs/As-Built) is the native iPhone, iPad and Mac app for this archive (SwiftUI).
+It signs in to this server with the same accounts, two-factor codes and roles, and uses the same REST API, so the server
+needs no extra setup. It adds the camera, Photos, Quick Look, Maps and Files.
+
+The two are kept in step. Every release here opens a "Port Engineering Archive x.y.z" issue in As-Built, with these
+release notes. Each release note's **As-Built** section says what the native apps need. As-Built's `PARITY.md` lists
+what is native and what stays web-only.
 
 ## Local development
 

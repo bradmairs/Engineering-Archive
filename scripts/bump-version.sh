@@ -42,5 +42,6 @@ PY
 python3 scripts/version_files.py "$next"
 mkdir -p docs/releases
 notes="docs/releases/$next.md"
-[ -f "$notes" ] || printf '# Engineering Archive %s\n\n- \n' "$next" > "$notes"
+# The As-Built section goes to the native apps' port issue (CLAUDE.md): what they need, or "Nothing native".
+[ -f "$notes" ] || printf '# Engineering Archive %s\n\n- \n\n## As-Built\n\n- \n' "$next" > "$notes"
 echo "Engineering Archive $current -> $next (fill in $notes)"
