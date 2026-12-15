@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.1** ([release notes](docs/releases/2.4.1.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.4.2** ([release notes](docs/releases/2.4.2.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -851,13 +851,14 @@ isn't an offline-capable app, just an installable one).
 
 ## Native apps (As-Built)
 
-[**As-Built**](https://github.com/bradmairs/As-Built) is the native iPhone, iPad and Mac app for this archive (SwiftUI).
-It signs in to this server with the same accounts, two-factor codes and roles, and uses the same REST API, so the server
-needs no extra setup. It adds the camera, Photos, Quick Look, Maps and Files.
+[**As-Built**](https://github.com/bradmairs/As-Built) is this archive rebuilt as **server-free** native apps for iPhone,
+iPad and Mac (SwiftUI), for the App Store, the way SETSTRA was built from SirisGym. It doesn't connect to this server:
+the archive lives on the person's devices and syncs through their own iCloud, and what this server does (metadata,
+thumbnails, OCR, asset matching, drawing sets, search) runs on the device.
 
-The two are kept in step. Every release here opens a "Port Engineering Archive x.y.z" issue in As-Built, with these
-release notes. Each release note's **As-Built** section says what the native apps need. As-Built's `PARITY.md` lists
-what is native and what stays web-only.
+The two are kept in step. After every release here, As-Built's `scripts/upstream-check.sh` opens a "Port Engineering
+Archive x.y.z" issue there, with these release notes. Each release note's **As-Built** section says what the native
+apps need. As-Built's `PARITY.md` lists what is native and what has no equivalent without a server.
 
 ## Local development
 
