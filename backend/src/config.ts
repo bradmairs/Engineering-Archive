@@ -97,6 +97,11 @@ export const config = {
   // page before being permanently purged (file + row) on the next scan.
   trashRetentionDays: Number(process.env.TRASH_RETENTION_DAYS ?? 30),
 
+  // The largest file the web app's own uploads take, in megabytes. They go up
+  // in pieces (see services/chunkedUploads.ts), so size isn't limited by a
+  // single request the way the plain multipart endpoints are (100 MB).
+  uploadMaxMb: Number(process.env.UPLOAD_MAX_MB ?? 10240),
+
   // Nightly database backups (see services/backups.ts), written to the NAS by
   // default: the files volume, in a folder scans skip.
   backupEnabled: bool(process.env.BACKUP_ENABLED, true),

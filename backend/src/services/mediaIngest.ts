@@ -98,6 +98,8 @@ export interface IngestMediaFileOptions {
   overrideGpsLat?: number;
   overrideGpsLon?: number;
   overrideCapturedAt?: Date;
+  /** Used only when the file itself doesn't say when it was taken. */
+  fallbackCapturedAt?: Date;
 
   /**
    * A validated asset id to assign directly, skipping GPS/folder-name
@@ -149,7 +151,7 @@ export async function ingestMediaFile(opts: IngestMediaFileOptions) {
   const keepPin = existing?.gpsLat != null && existing.gpsLon != null && opts.overrideGpsLat === undefined;
   const gpsLat = keepPin ? existing!.gpsLat! : (opts.overrideGpsLat ?? meta.gpsLat);
   const gpsLon = keepPin ? existing!.gpsLon! : (opts.overrideGpsLon ?? meta.gpsLon);
-  const capturedAt = opts.overrideCapturedAt ?? meta.capturedAt;
+  const capturedAt = opts.overrideCapturedAt ?? meta.capturedAt ?? opts.fallbackCapturedAt;
 
   const thumbnailPath = await generateThumbnail(opts.kind, opts.absPath, meta.durationSec);
 
