@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { config } from "../config.js";
 
 export interface WalkedFile {
   absPath: string;
@@ -20,6 +21,8 @@ export async function* walk(root: string, dir = root): AsyncGenerator<WalkedFile
   for (const entry of entries) {
     if (SKIP_NAMES.has(entry.name) || entry.name.startsWith("._")) continue;
     const abs = path.join(dir, entry.name);
+
+    if (path.resolve(abs) === path.resolve(config.backupDir)) continue; // our own backups aren't documents
 
     if (entry.isDirectory()) {
       yield* walk(root, abs);

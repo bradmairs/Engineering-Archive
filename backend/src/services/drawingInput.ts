@@ -91,7 +91,7 @@ export async function parseDrawing(body: Record<string, unknown>, opts: { creati
     } else {
       const file =
         typeof body.fileId === "string"
-          ? await prisma.fileDocument.findUnique({ where: { id: body.fileId }, include: { drawing: { select: { id: true } } } })
+          ? await prisma.fileDocument.findFirst({ where: { id: body.fileId, deletedAt: null }, include: { drawing: { select: { id: true } } } })
           : null;
       if (!file) throw new InvalidDrawing("fileId doesn't match a file");
       if (file.drawing && file.drawing.id !== opts.drawingId) throw new InvalidDrawing("that file is already another drawing's file");

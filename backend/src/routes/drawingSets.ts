@@ -8,11 +8,12 @@ import { type DrawingData, InvalidDrawing, parseDrawing, titleFromFileName, toPr
 import { DRAWING_INCLUDE } from "../services/drawingQuery.js";
 import { queueSetProcessing, queueSetRenameWithAi, syncSetFiles } from "../services/drawingSets.js";
 import { fileDocumentData } from "../services/fileIngest.js";
+import { hideTrashedSetFiles } from "../services/liveFile.js";
 import { OrganizeError } from "../services/fileOrganize.js";
 import { receiveFileUpload, UploadError } from "../services/fileUpload.js";
 
 const SET_DETAIL = {
-  file: { select: { id: true, fileName: true, relPath: true, fileSize: true } },
+  file: { select: { id: true, fileName: true, relPath: true, fileSize: true, deletedAt: true } },
   drawings: { include: DRAWING_INCLUDE, orderBy: { sheetNumber: "asc" as const } },
 };
 
@@ -27,7 +28,7 @@ export default async function drawingSetRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/drawing-sets/:id", async (req, reply) => {
     const set = await prisma.drawingSet.findUnique({ where: { id: req.params.id }, include: SET_DETAIL });
     if (!set) return reply.code(404).send({ error: "not found" });
-    return set;
+    return hideTrashedSetFiles(set);
   });
 
   /**
@@ -144,7 +145,7 @@ export default async function drawingSetRoutes(app: FastifyInstance) {
       sheetsEdited: sheetUpdates.length,
       linksChanged: !!(links.assetTypeIds || links.assetIds),
     });
-    return prisma.drawingSet.findUnique({ where: { id: set.id }, include: SET_DETAIL });
+    return hideTrashedSetFiles(await prisma.drawingSet.findUnique({ where: { id: set.id }, include: SET_DETAIL }));
   });
 
   /** Re-reads every sheet with AI and overwrites the names it finds, then renames the set. Runs in the background. */
@@ -156,7 +157,7 @@ export default async function drawingSetRoutes(app: FastifyInstance) {
     const updated = await prisma.drawingSet.update({ where: { id: set.id }, data: { status: "processing", error: null }, include: SET_DETAIL });
     await logAction(req, "drawing-set.rename-with-ai", "DrawingSet", set.id, { name: set.name });
     void queueSetRenameWithAi(set.id);
-    return reply.code(202).send(updated);
+    return reply.code(202).send(hideTrashedSetFiles(updated));
   });
 
   /** Removes the set and its sheets from the drawing register. Their files (and the original PDF) stay in Files. */

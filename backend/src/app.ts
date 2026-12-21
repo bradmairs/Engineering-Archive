@@ -24,6 +24,7 @@ import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import shareLinkRoutes from "./routes/shareLinks.js";
 import statsRoutes from "./routes/stats.js";
+import systemRoutes from "./routes/system.js";
 import tagRoutes from "./routes/tags.js";
 import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
@@ -104,6 +105,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await adminApp.register(apiKeyRoutes);
       await adminApp.register(backupRoutes);
       await adminApp.register(trashRoutes);
+      await adminApp.register(systemRoutes);
       await adminApp.register(shareLinkRoutes);
     });
   });

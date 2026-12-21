@@ -1,10 +1,7 @@
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { config } from "../config.js";
-import { prisma } from "../db.js";
+import { snapshotDatabase } from "../services/backups.js";
 import { logAction } from "../services/audit.js";
 
 /**
@@ -18,9 +15,9 @@ import { logAction } from "../services/audit.js";
  */
 export default async function backupRoutes(app: FastifyInstance) {
   app.get("/api/backup", async (req, reply) => {
-    const tmpPath = path.join(config.dataDir, `backup-${randomUUID()}.db`);
+    let tmpPath: string;
     try {
-      await prisma.$executeRawUnsafe(`VACUUM INTO '${tmpPath}'`);
+      tmpPath = await snapshotDatabase();
     } catch (err) {
       req.log.error(err, "backup: VACUUM INTO failed");
       reply.code(500).send({ error: "Backup failed" });

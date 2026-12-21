@@ -41,10 +41,18 @@ export async function purgeAsset(assetId: string) {
   }
 }
 
+/** Actually removes a trashed file: from the files volume, then the archive. */
+export async function purgeFile(item: { id: string; relPath: string }) {
+  await deleteFromVolume(config.filesRoot, item.relPath);
+  await prisma.fileDocument.updateMany({ where: { revisionOfId: item.id }, data: { revisionOfId: null } });
+  await prisma.fileDocument.delete({ where: { id: item.id } });
+}
+
 /** Purges everything in the trash matching `deletedAt`, counting per-item failures so one bad row doesn't leave the rest behind. */
 async function purgeWhere(deletedAt: { lt: Date } | { not: null }) {
   let mediaPurged = 0;
   let assetsPurged = 0;
+  let filesPurged = 0;
   let failed = 0;
 
   const media = await prisma.mediaItem.findMany({
@@ -60,6 +68,15 @@ async function purgeWhere(deletedAt: { lt: Date } | { not: null }) {
     }
   }
 
+  for (const file of await prisma.fileDocument.findMany({ where: { deletedAt }, select: { id: true, relPath: true } })) {
+    try {
+      await purgeFile(file);
+      filesPurged++;
+    } catch {
+      failed++;
+    }
+  }
+
   const assets = await prisma.asset.findMany({ where: { deletedAt }, select: { id: true } });
   for (const asset of assets) {
     try {
@@ -70,7 +87,7 @@ async function purgeWhere(deletedAt: { lt: Date } | { not: null }) {
     }
   }
 
-  return { mediaPurged, assetsPurged, failed };
+  return { mediaPurged, filesPurged, assetsPurged, failed };
 }
 
 /**

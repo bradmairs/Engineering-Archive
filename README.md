@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.4** ([release notes](docs/releases/2.4.4.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.5.0** ([release notes](docs/releases/2.5.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -99,9 +99,8 @@ Beyond the one-at-a-time flow:
   at images, samples sheet names and cell text from Excel files (and body
   text from Word/PowerPoint), and for any other type tidies up the current
   filename.
-- **Delete file permanently** — removes the file from the files volume and
-  the archive after a confirmation. Files have no trash, so this can't be
-  undone.
+- **Delete file** — moves it to the [Trash](#trash--recovering-deleted-items).
+  It stays on the files volume until it's deleted from there.
 
 Audit-log entries: `file.move`, `file.reassign`, `file.recategorize`,
 `file.delete`.
@@ -420,10 +419,12 @@ pasted directly.
 
 Once enabled, logging in is two steps: password first, then the current
 code from your authenticator app — no session is created until both are
-right. Turning it back off requires your current password. Losing access to
-your authenticator app with no fallback currently means asking an admin to
-reset your password won't help you back in on its own; this is a
-self-service feature with no recovery-code flow yet.
+right. Turning it back off requires your current password.
+
+**Recovery codes**: turning it on shows ten one-time codes. Save them somewhere
+other than your phone; any of them works in place of the 6-digit code. The
+Account page shows how many are left and makes new ones. If someone loses both
+the app and their codes, an admin can use **Reset 2FA** on the Users page.
 
 ## Security
 
@@ -630,18 +631,60 @@ documents.
 
 ## Backup & disaster recovery
 
-The **Users** page (admin-only) has a "Download database backup" link —
-it triggers `GET /api/backup`, which uses SQLite's `VACUUM INTO` to take a
-consistent snapshot of the live database (safe even with concurrent
-writes; never a raw file copy, which could catch SQLite mid-write) and
-streams it down as a timestamped `.db` file. This only backs up the
-database (assets, tags, users, audit log, saved searches, report/API-key
-metadata) — your actual media and file originals live on the NAS volumes
-you mounted at `MEDIA_ROOT`/`FILES_ROOT` and should be backed up by
-whatever already backs up that storage (the database alone is enough to
-lose everything organizationally if it's gone, even with the files intact
-on disk). Keep at least one copy of both somewhere other than the NAS this
-app runs on.
+The database (assets, tags, reviews, drawings, users, audit log) is backed up
+**every night to the NAS**, into `Siris Archive Backups` on the files volume.
+Each backup is a complete copy, checked before it's kept, then compressed.
+Saved site visit report PDFs are copied there too. The newest `BACKUP_KEEP`
+(30) are kept. If the server was off overnight, it catches up when it's back.
+
+The **System** page (admins) lists the backups, has **Back up now**, and lets
+you download a copy. To store them elsewhere, mount that folder into the
+backend container and set `BACKUP_DIR` to it.
+
+- Backups hold password hashes and 2FA secrets, so limit who can open the folder.
+- Your photos and files are on the NAS itself. Back the NAS up as well, and keep
+  one copy of everything somewhere else.
+
+### Restoring
+
+From the folder with `docker-compose.yml`, with the backup's own file name:
+
+```sh
+docker compose stop backend
+docker compose run --rm --no-deps --entrypoint sh backend -c '
+  set -e
+  cp /data/app/archive.db /data/app/archive-before-restore.db || true
+  gunzip -c "/data/files/Siris Archive Backups/archive-2026-12-21-020000.db.gz" > /data/app/restored.db
+  rm -f /data/app/archive.db-journal /data/app/archive.db-wal /data/app/archive.db-shm
+  mv /data/app/restored.db /data/app/archive.db
+  mkdir -p /data/app/reports
+  cp -n "/data/files/Siris Archive Backups/reports/"*.pdf /data/app/reports/ 2>/dev/null || true'
+docker compose start backend
+```
+
+The database it replaces is kept as `archive-before-restore.db`. A backup from
+an older version is updated automatically on start. Thumbnails aren't in the
+backup: after restoring onto a new server, run a media scan to make them again.
+
+## Alerts
+
+The archive can message you when:
+
+- the NAS drops out, or comes back
+- a scan or nightly backup fails
+- a disk is nearly full (under 5% free)
+- an inspection becomes overdue
+
+Each problem is sent once, with another message when it's fixed. Everything
+also shows on the System page and the Dashboard.
+
+- **Phone**: install the free [ntfy](https://ntfy.sh) app, subscribe to a topic
+  with a long, hard-to-guess name, and set `ALERT_NTFY_URL`, e.g.
+  `https://ntfy.sh/my-archive-x7k2p9`. Anyone who knows the name can read it;
+  a self-hosted ntfy with `ALERT_NTFY_TOKEN` is private.
+- **Email**: set `ALERT_EMAIL_TO` and the `SMTP_*` settings from your provider.
+
+Restart, then use **Send a test alert** on the System page.
 
 ## Thumbnail/video quality & rotation
 
@@ -696,7 +739,7 @@ elsewhere:
 ## Trash & recovering deleted items
 
 Deleting a photo/video (from Duplicates, a media detail page, or a bulk
-selection) or an asset doesn't remove it right away — it's moved to
+selection), a file (from Files or File Review) or an asset doesn't remove it right away — it's moved to
 **Trash** (admin-only, linked from the nav bar) instead. From there you can:
 
 - **Restore** it, putting it right back where it was.
@@ -909,6 +952,10 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | `true` only if always HTTPS; `auto` if both HTTPS and plain-HTTP LAN access |
+| `BACKUP_ENABLED` / `BACKUP_HOUR` / `BACKUP_KEEP` | `true` / `2` / `30` | Nightly backup: on or off, the hour to run after, how many to keep |
+| `BACKUP_DIR`                  | `<FILES_ROOT>/Siris Archive Backups` | Where backups go                                  |
+| `ALERT_NTFY_URL` / `ALERT_NTFY_TOKEN` | (unset)               | ntfy topic for phone alerts, and its access token if private |
+| `ALERT_EMAIL_TO`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | (unset; port `587`) | Email alerts |
 | `TZ`                          | `UTC`                         | Your time zone, e.g. `Australia/Brisbane`: for photos whose camera doesn't record one, and report dates |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
 | `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |

@@ -97,6 +97,23 @@ export const config = {
   // page before being permanently purged (file + row) on the next scan.
   trashRetentionDays: Number(process.env.TRASH_RETENTION_DAYS ?? 30),
 
+  // Nightly database backups (see services/backups.ts), written to the NAS by
+  // default: the files volume, in a folder scans skip.
+  backupEnabled: bool(process.env.BACKUP_ENABLED, true),
+  backupDir: process.env.BACKUP_DIR || path.join(process.env.FILES_ROOT ?? "/data/files", "Siris Archive Backups"),
+  backupHour: Number(process.env.BACKUP_HOUR ?? 2),
+  backupKeep: Math.max(1, Number(process.env.BACKUP_KEEP ?? 30)),
+
+  // Where alerts go (see services/alerts.ts). Either, both or neither.
+  alertNtfyUrl: process.env.ALERT_NTFY_URL ?? "",
+  alertNtfyToken: process.env.ALERT_NTFY_TOKEN ?? "",
+  alertEmailTo: process.env.ALERT_EMAIL_TO ?? "",
+  smtpHost: process.env.SMTP_HOST ?? "",
+  smtpPort: Number(process.env.SMTP_PORT ?? 587),
+  smtpUser: process.env.SMTP_USER ?? "",
+  smtpPassword: process.env.SMTP_PASSWORD ?? "",
+  smtpFrom: process.env.SMTP_FROM || process.env.SMTP_USER || "",
+
   // LAN-reachable base URL of this app (through the frontend's nginx proxy,
   // by default), used only in the generated OpenAPI spec's `servers` field
   // and in documentation links. Cosmetic — external callers pass their own

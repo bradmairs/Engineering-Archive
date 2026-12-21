@@ -20,7 +20,7 @@ async function enableTotp(app: FastifyInstance, cookie: string): Promise<string>
     headers: { cookie },
     payload: { code: totp(secret) },
   });
-  expect(enable.statusCode).toBe(204);
+  expect(enable.statusCode).toBe(200);
   return secret;
 }
 
@@ -43,7 +43,7 @@ describe("two-factor authentication", () => {
     const cookie = await login(app, ADMIN_USERNAME, ADMIN_PASSWORD);
 
     const before = await app.inject({ method: "GET", url: "/api/auth/2fa/status", headers: { cookie } });
-    expect(before.json()).toEqual({ enabled: false });
+    expect(before.json()).toMatchObject({ enabled: false });
 
     const setup = await app.inject({ method: "POST", url: "/api/auth/2fa/setup", headers: { cookie } });
     expect(setup.statusCode).toBe(200);
@@ -64,10 +64,10 @@ describe("two-factor authentication", () => {
       headers: { cookie },
       payload: { code: totp(secret) },
     });
-    expect(rightCode.statusCode).toBe(204);
+    expect(rightCode.statusCode).toBe(200);
 
     const after = await app.inject({ method: "GET", url: "/api/auth/2fa/status", headers: { cookie } });
-    expect(after.json()).toEqual({ enabled: true });
+    expect(after.json()).toMatchObject({ enabled: true, recoveryCodesLeft: 10 });
   });
 
   it("once enabled, login returns a challenge instead of a session — and the password alone never sets a session cookie", async () => {

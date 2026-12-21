@@ -183,7 +183,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       where: { deletedAt: null, ...(assetTypeId ? { assetTypeId } : {}) },
       include: {
         assetType: true,
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true, children: { where: { deletedAt: null } } } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } }, children: { where: { deletedAt: null } } } },
       },
       orderBy: { name: "asc" },
     });
@@ -297,7 +297,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       include: {
         assetType: true,
         parent: { select: { name: true } },
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } } },
       },
       orderBy: { name: "asc" },
     });
@@ -404,7 +404,7 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/assets/:id/export", async (req, reply) => {
     const asset = await prisma.asset.findUnique({
       where: { id: req.params.id },
-      include: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true },
+      include: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } },
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
 

@@ -38,6 +38,21 @@ services:
       OCR_ENABLED: "${OCR_ENABLED:-false}"
       OCR_MAX_PDF_PAGES: "${OCR_MAX_PDF_PAGES:-3}"
       TRASH_RETENTION_DAYS: "${TRASH_RETENTION_DAYS:-30}"
+      # Nightly database backups, by default into "Siris Archive Backups" on
+      # the files volume. See Backup & disaster recovery in the README.
+      BACKUP_ENABLED: "${BACKUP_ENABLED:-true}"
+      BACKUP_DIR: "${BACKUP_DIR:-}"
+      BACKUP_HOUR: "${BACKUP_HOUR:-2}"
+      BACKUP_KEEP: "${BACKUP_KEEP:-30}"
+      # Alerts on your phone (ntfy) and/or by email.
+      ALERT_NTFY_URL: "${ALERT_NTFY_URL:-}"
+      ALERT_NTFY_TOKEN: "${ALERT_NTFY_TOKEN:-}"
+      ALERT_EMAIL_TO: "${ALERT_EMAIL_TO:-}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
       # Your time zone, e.g. Australia/Brisbane: used for photos whose camera
       # doesn't record its own, and for dates in reports.
       TZ: "${TZ:-UTC}"

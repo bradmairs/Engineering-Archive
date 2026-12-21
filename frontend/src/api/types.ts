@@ -20,6 +20,7 @@ export interface TotpSetup {
 
 export interface TotpStatus {
   enabled: boolean;
+  recoveryCodesLeft: number;
 }
 
 export interface AuthSession {
@@ -34,6 +35,7 @@ export interface UserAccount {
   username: string;
   role: Role;
   createdAt: string;
+  totpEnabled?: boolean;
 }
 
 export interface SiteVisitReport {
@@ -122,8 +124,32 @@ export interface TrashedAsset {
   deletedAt: string;
 }
 
+export interface TrashedFile {
+  id: string;
+  fileName: string;
+  relPath: string;
+  fileSize: number;
+  deletedAt: string;
+}
+
+export interface SystemStatus {
+  alerts: { key: string; title: string; message: string; since: string }[];
+  channels: { ntfy: boolean; email: boolean; emailTo: string | null };
+  backups: { enabled: boolean; folder: string; hour: number; keep: number; files: { name: string; sizeBytes: number; createdAt: string }[] };
+}
+
+export interface PhotoTimes {
+  toFix: number;
+  fixed: number;
+  fromCamera: number;
+  fromServer: number;
+  serverTimeZone: string;
+  examples: { fileName: string; from: string; to: string }[];
+}
+
 export interface TrashResponse {
   media: TrashedMedia[];
+  files: TrashedFile[];
   assets: TrashedAsset[];
   retentionDays: number;
 }

@@ -152,6 +152,7 @@ export default function Dashboard() {
   const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: api.stats });
   const { data: activity } = useQuery({ queryKey: ["stats", "activity"], queryFn: () => api.stats.activity(30) });
   const { data: storage } = useQuery({ queryKey: ["stats", "storage"], queryFn: api.stats.storage });
+  const { data: system } = useQuery({ queryKey: ["system"], queryFn: api.system.get, enabled: isAdmin });
   const { data: recentScans } = useQuery({ queryKey: ["scan-runs"], queryFn: api.scan.recent });
   const { data: inspections } = useQuery({ queryKey: ["assets", "inspections-due"], queryFn: api.assets.inspectionsDue });
   const { data: sets } = useQuery({ queryKey: ["drawing-sets"], queryFn: api.drawingSets.list });
@@ -176,7 +177,9 @@ export default function Dashboard() {
   if (overdue.length) attention.push({ label: `${overdue.length} inspection${overdue.length === 1 ? "" : "s"} overdue`, to: `/assets/${overdue[0].id}`, tone: "bad" });
   if (processingSets.length) attention.push({ label: `${processingSets.length} drawing set${processingSets.length === 1 ? "" : "s"} processing`, to: `/drawings/sets/${processingSets[0].id}`, tone: "info" });
   if (failedSets.length) attention.push({ label: `${failedSets.length} drawing set${failedSets.length === 1 ? "" : "s"} failed`, to: `/drawings/sets/${failedSets[0].id}`, tone: "bad" });
-  if (lastScanFailed) attention.push({ label: "Last scan failed", to: "/", tone: "bad" });
+  const serverAlerts = (system?.alerts ?? []).filter((a) => !a.key.startsWith("inspection:"));
+  if (serverAlerts.length) attention.push({ label: serverAlerts.length === 1 ? serverAlerts[0].title : `${serverAlerts.length} system alerts`, to: "/system", tone: "bad" });
+  else if (lastScanFailed) attention.push({ label: "Last scan failed", to: "/", tone: "bad" });
 
   // Sign-ins are noise here (they're in the audit log); show what changed in the archive.
   const changes = (audit?.items ?? []).filter((e) => !e.action.startsWith("auth.")).slice(0, 8);
