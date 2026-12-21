@@ -143,8 +143,9 @@ describe("scans never lose the archive", () => {
   });
 
   it("runs one scan at a time, and clears one cut off by a restart", async () => {
-    const results = await Promise.all([1, 2, 3].map(() => call("POST", "/api/scan", { target: "FILES" })));
-    expect(results.map((r) => r.statusCode).sort()).toEqual([202, 409, 409]);
+    // Called in the same tick, so the first can't have finished before the others ask.
+    const results = await Promise.allSettled([startScan("FILES"), startScan("FILES"), startScan("MEDIA")]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected", "rejected"]);
     await scanFinished();
     await prisma.scanRun.create({ data: { target: "MEDIA", status: "RUNNING" } });
     expect(await failInterruptedScans()).toBe(1);
