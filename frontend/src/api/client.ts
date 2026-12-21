@@ -13,6 +13,7 @@ import type {
   DrawingDetail,
   DrawingFacets,
   DrawingInput,
+  DrawingPin,
   DrawingSet,
   DrawingSetDetail,
   DuplicatesResponse,
@@ -354,6 +355,15 @@ export const api = {
       request<Drawing[]>(`/drawings${qs(params)}`),
     get: (id: string) => request<DrawingDetail>(`/drawings/${id}`),
     facets: () => request<DrawingFacets>("/drawings/facets"),
+    pins: {
+      list: (id: string) => request<{ pages: number; pins: DrawingPin[] }>(`/drawings/${id}/pins`),
+      create: (id: string, data: { page: number; x: number; y: number; text: string; mediaId: string | null }) =>
+        request<DrawingPin>(`/drawings/${id}/pins`, { method: "POST", body: JSON.stringify(data) }),
+      update: (pinId: string, data: { x?: number; y?: number; text?: string; mediaId?: string | null; resolved?: boolean }) =>
+        request<DrawingPin>(`/drawing-pins/${pinId}`, { method: "PATCH", body: JSON.stringify(data) }),
+      remove: (pinId: string) => request<void>(`/drawing-pins/${pinId}`, { method: "DELETE" }),
+      pageUrl: (id: string, page: number) => `${BASE}/drawings/${id}/pages/${page}`,
+    },
     availableFiles: (q?: string) =>
       request<{ id: string; fileName: string; relPath: string; category: string | null }[]>(
         `/drawings/available-files${qs({ q })}`,

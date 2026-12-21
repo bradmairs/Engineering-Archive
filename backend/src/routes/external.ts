@@ -109,12 +109,14 @@ export default async function externalRoutes(app: FastifyInstance) {
       })),
       files: r.files.map((f) => ({
         id: f.id,
+        textMatch: f.textMatch,
         fileName: f.fileName,
         category: f.category,
         asset: f.asset ? { id: f.asset.id, name: f.asset.name } : null,
       })),
       drawings: r.drawings.map((d) => ({
         id: d.id,
+        textMatch: d.textMatch,
         drawingNumber: d.drawingNumber,
         title: d.title,
         revision: d.revision,
@@ -174,7 +176,12 @@ export default async function externalRoutes(app: FastifyInstance) {
           orderBy: { revision: "asc" },
         })
       : [];
-    return { ...drawingSummary(hideTrashedFile(drawing)), revisions };
+    const notes = await prisma.drawingPin.findMany({
+      where: { drawingId: drawing.id, text: { not: "" } },
+      select: { page: true, text: true, resolved: true, createdBy: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return { ...drawingSummary(hideTrashedFile(drawing)), revisions, notes };
   });
 
   app.get<{ Querystring: { q?: string; assetId?: string; category?: string; limit?: string } }>(

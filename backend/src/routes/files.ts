@@ -330,7 +330,8 @@ export default async function fileRoutes(app: FastifyInstance) {
     const text = await extractOcrText(abs, ext);
     const updated = await prisma.fileDocument.update({
       where: { id: doc.id },
-      data: { ocrText: text, ocrRanAt: new Date() },
+      // Nothing read isn't a reason to drop text the document already had.
+      data: { ...(text ? { ocrText: text } : {}), ocrRanAt: new Date() },
     });
     await logAction(req, "file.ocr", "FileDocument", doc.id, { fileName: doc.fileName, extracted: !!text });
     return updated;

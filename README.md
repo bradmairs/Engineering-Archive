@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.7.0** ([release notes](docs/releases/2.7.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.8.0** ([release notes](docs/releases/2.8.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -149,9 +149,14 @@ and new value.
 The search box in the top nav (`GET /api/search?q=`) looks across assets
 (name, description, address), media (filename, path, camera/lens, reverse-
 geocoded location, tags, and its asset's name), files (filename, path,
-category, description, OCR text, and its asset's name) and drawings (number,
-title, description, discipline, linked assets/asset types, and their file's
-OCR text) in one query, grouped on a single results page.
+category, description, the text inside it, and its asset's name) and drawings (number,
+title, description, discipline, linked assets/asset types, pinned notes, and
+the text inside their file) in one query, grouped on a single results page.
+When the match is inside a document, the words around it are shown.
+
+Text inside PDFs, Word, Excel, PowerPoint and text files is read on a files
+scan, with nothing to turn on: most CAD drawings already contain theirs. Only
+scanned paper needs [OCR](#ocr-searchable-scanned-documents).
 
 With AI enabled (see [AI analysis](#ai-photovideo-analysis-optional)), the
 results page offers **Ask the AI instead**: your Ollama model turns a
@@ -622,6 +627,13 @@ Search and filters (asset type, discipline, status) are on the Drawings page;
 `/drawings?assetTypeId=…` and `?assetId=…` links filter by type or site.
 Viewers can browse and download; adding and editing is admin-only.
 
+### Pins on a drawing
+
+A PDF drawing has a **Pins** tab. Choose "Add a pin", tap a spot, and write a
+note, attach a photo, or both. Drag a pin to move it, zoom up to 400%, and mark
+pins done when they're dealt with. Search finds their text. Pins are kept beside
+the drawing: the PDF is never changed, and each revision has its own.
+
 ### Obsidian notes
 
 Assets and drawings each have an **Obsidian notes** panel linking to notes
@@ -709,7 +721,8 @@ Restart, then use **Send a test alert** on the System page.
 
 ## OCR (searchable scanned documents)
 
-Set `OCR_ENABLED=true` to extract text from scanned drawings/documents
+PDFs that already contain text are searchable without this. For scanned paper,
+set `OCR_ENABLED=true` to extract text from scanned drawings/documents
 (images and PDFs) as they're scanned into the **Files** area, so a
 scanned-and-not-typed document becomes findable by its contents in
 [Search](#search) and the Files page. Runs fully offline — the English
@@ -994,7 +1007,5 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 - **IP allowlisting** — restrict the API to a set of known source IPs/CIDR
   ranges, for an extra layer beyond login rate limiting if this is exposed
   to the internet.
-- **Push/email notifications** — e.g. a daily digest of new items that need
-  review, or an alert when a scan fails.
 
 Tell me which of these (or anything else) you want next and I'll build it.
