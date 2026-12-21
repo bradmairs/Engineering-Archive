@@ -95,7 +95,7 @@ model MediaItem {
   fileName   String
   kind       String // "PHOTO" | "VIDEO"
   mimeType   String?
-  fileSize   Int
+  fileSize   Float // bytes; Int stops at 2 GB, which a drone or phone video passes
   checksum   String? // sha1, used to detect renames/dupes
   capturedAt DateTime? // from EXIF/QuickTime metadata
   importedAt DateTime  @default(now())
@@ -148,16 +148,23 @@ model MediaItem {
   @@unique([externalSource, externalId])
   @@index([assetId])
   @@index([aiSuggestedAssetId])
-  @@index([capturedAt])
   @@index([kind])
-  @@index([deletedAt])
+  @@index([checksum])
+  @@index([importedAt])
+  // The Dashboard's counts and the Gallery's default order are answered from these alone.
+  @@index([deletedAt, capturedAt])
+  @@index([deletedAt, kind])
+  @@index([deletedAt, assetId, fileSize])
+  @@index([deletedAt, needsReview])
+  @@index([deletedAt, aiAnalyzedAt])
+  @@index([capturedAt])
 }
 
 model FileDocument {
   id          String   @id @default(cuid())
   relPath     String   @unique // path relative to the files volume root
   fileName    String
-  fileSize    Int
+  fileSize    Float // bytes (see MediaItem.fileSize)
   checksum    String?
   mimeType    String?
   category    String? // e.g. drawing, report, spec, correspondence
@@ -195,6 +202,9 @@ model FileDocument {
   @@index([category])
   @@index([revisionOfId])
   @@index([needsReview])
+  @@index([checksum])
+  @@index([modifiedAt])
+  @@index([importedAt])
 }
 
 model GeocodeCache {

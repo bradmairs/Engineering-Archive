@@ -28,3 +28,15 @@ const MIME_BY_EXT: Record<string, string> = {
 export function mimeForExt(ext: string): string {
   return MIME_BY_EXT[ext.toLowerCase()] ?? "application/octet-stream";
 }
+
+/**
+ * The type to send an original as. Chrome/Firefox refuse to play <video>
+ * sources served as "video/quicktime" even when the underlying codec (almost
+ * always H.264 for iPhone footage) is otherwise fully compatible — .mov and
+ * .mp4 are both just the ISO base media container, so relabeling is enough to
+ * unblock playback everywhere except genuinely HEVC-encoded clips, which only
+ * Safari decodes either way.
+ */
+export function playableMime(ext: string): string {
+  return ext.toLowerCase() === ".mov" ? "video/mp4" : mimeForExt(ext);
+}

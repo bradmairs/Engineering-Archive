@@ -17,7 +17,7 @@ const PROMPT =
 
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
-    const proc = spawn(cmd, args);
+    const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
     let out = "";
     proc.stdout.on("data", (d) => (out += d));
     proc.on("error", () => resolve(""));

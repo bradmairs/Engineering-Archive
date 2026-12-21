@@ -162,7 +162,7 @@ export default function AssetDetail() {
   const [serviceArea, setServiceArea] = useState("");
   const [editing, setEditing] = useState(false);
 
-  const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
+  const { data: asset, isError: assetFailed } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
 
   useEffect(() => {
     setIntervalDays(asset?.inspectionIntervalDays ? String(asset.inspectionIntervalDays) : "");
@@ -264,6 +264,7 @@ export default function AssetDetail() {
     },
   });
 
+  if (assetFailed) return <p className="text-slate-500">This asset isn't in the archive. It may have been deleted (check the Trash).</p>;
   if (!asset) return <p className="text-slate-500">Loading…</p>;
 
   const dueAt = asset.inspectionIntervalDays

@@ -55,7 +55,7 @@ export default async function authRoutes(app: FastifyInstance) {
     { config: { rateLimit: { max: config.loginRateLimitMax, timeWindow: config.loginRateLimitWindow } } },
     async (req, reply) => {
       const { username, password } = req.body ?? {};
-      if (!username || !password) {
+      if (!username || !password || typeof username !== "string" || typeof password !== "string") {
         reply.code(400).send({ error: "Username and password required" });
         return;
       }
@@ -103,7 +103,7 @@ export default async function authRoutes(app: FastifyInstance) {
     { config: { rateLimit: { max: config.loginRateLimitMax, timeWindow: config.loginRateLimitWindow } } },
     async (req, reply) => {
       const { challengeToken, code } = req.body ?? {};
-      if (!challengeToken || !code) {
+      if (!challengeToken || !code || typeof challengeToken !== "string" || typeof code !== "string") {
         reply.code(400).send({ error: "challengeToken and code required" });
         return;
       }
@@ -174,7 +174,7 @@ export default async function authRoutes(app: FastifyInstance) {
     { preHandler: requireAuth },
     async (req, reply) => {
       const { currentPassword, newPassword } = req.body ?? {};
-      if (!currentPassword || !newPassword) {
+      if (!currentPassword || !newPassword || typeof currentPassword !== "string" || typeof newPassword !== "string") {
         reply.code(400).send({ error: "Current and new password required" });
         return;
       }
@@ -249,7 +249,14 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   /** Starts (or restarts) 2FA setup: generates a new secret and returns it plus the otpauth:// URI for an authenticator app. Not enabled until /enable confirms a code generated from it. */
-  app.post("/api/auth/2fa/setup", { preHandler: requireAuth }, async (req) => {
+  app.post("/api/auth/2fa/setup", { preHandler: requireAuth }, async (req, reply) => {
+    // Restarting setup replaces the secret, i.e. switches 2FA off. While it's
+    // on, that takes the password (/disable), or anyone at an unlocked
+    // browser could remove it.
+    const current = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+    if (current.totpEnabled) {
+      return reply.code(400).send({ error: "Two-factor authentication is already on. Turn it off first to set it up again" });
+    }
     const secret = generateSecret();
     const user = await prisma.user.update({
       where: { id: req.user!.id },
@@ -266,7 +273,7 @@ export default async function authRoutes(app: FastifyInstance) {
       reply.code(400).send({ error: "Start 2FA setup first" });
       return;
     }
-    if (!code || !verifyTotp(user.totpSecret, code)) {
+    if (typeof code !== "string" || !verifyTotp(user.totpSecret, code)) {
       reply.code(400).send({ error: "Invalid code" });
       return;
     }
@@ -283,7 +290,7 @@ export default async function authRoutes(app: FastifyInstance) {
       const { password } = req.body ?? {};
       const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
 
-      if (!password || !(await verifyPassword(password, user.passwordHash))) {
+      if (typeof password !== "string" || !(await verifyPassword(password, user.passwordHash))) {
         reply.code(401).send({ error: "Current password is incorrect" });
         return;
       }

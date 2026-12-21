@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { MEDIA_LIST_SELECT } from "./mediaList.js";
 
 const RESULT_LIMIT = 15;
 
@@ -42,7 +43,7 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
           { aiDescription: { contains: q } },
         ],
       },
-      include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },
+      select: MEDIA_LIST_SELECT,
       take: RESULT_LIMIT,
       orderBy: { capturedAt: "desc" },
     }),
@@ -88,5 +89,5 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
     }),
   ]);
 
-  return { query: q, assets, media, files, drawings };
+  return { query: q, assets, media, files: files.map((f) => ({ ...f, ocrText: f.ocrText?.slice(0, 200) ?? null })), drawings };
 }

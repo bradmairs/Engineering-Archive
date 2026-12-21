@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { logAction } from "../services/audit.js";
 
 /**
  * Downloads a point-in-time, internally-consistent copy of the SQLite
@@ -32,6 +33,7 @@ export default async function backupRoutes(app: FastifyInstance) {
       return;
     }
 
+    await logAction(req, "backup.download", "Backup", null, { bytes: stat.size });
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     reply.header("Content-Type", "application/octet-stream");
     reply.header("Content-Disposition", `attachment; filename="engineering-archive-backup-${timestamp}.db"`);

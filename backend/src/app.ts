@@ -32,6 +32,8 @@ import { ensureAdminUser } from "./services/bootstrapAdmin.js";
 import { failInterruptedSets } from "./services/drawingSets.js";
 import { removeRetiredStandardsDocs } from "./services/retiredStandards.js";
 import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
+import { failInterruptedScans } from "./services/scanner.js";
+import { errorHandler } from "./utils/errorHandler.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 
 /**
@@ -56,6 +58,14 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
   await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: config.rateLimitWindow });
+
+  app.setErrorHandler(errorHandler);
+  // Handlers can rely on a JSON object body: none at all counts as empty, and a list or bare value is refused.
+  app.addHook("preValidation", async (req, reply) => {
+    if (req.method === "GET" || req.method === "HEAD" || req.isMultipart()) return;
+    if (req.body === undefined || req.body === null) req.body = {};
+    else if (typeof req.body !== "object" || Array.isArray(req.body)) return reply.code(400).send({ error: "Expected a JSON object" });
+  });
 
   await app.register(authRoutes);
 
@@ -113,6 +123,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await removeRetiredStandardsDocs()
     .then((n) => n && app.log.info(`Standards were removed in 2.0.0: deleted ${n} old reference document(s) from standards-docs`))
     .catch((err) => app.log.warn({ err }, "removing old standards documents failed"));
+  await failInterruptedScans()
+    .then((n) => n && app.log.warn(`${n} scan(s) were running at shutdown; marked failed`))
+    .catch((err) => app.log.warn({ err }, "checking interrupted scans failed"));
   await failInterruptedSets()
     .then((n) => n && app.log.warn(`${n} drawing set(s) were mid-processing at shutdown; marked failed`))
     .catch((err) => app.log.warn({ err }, "checking interrupted drawing sets failed"));

@@ -10,7 +10,7 @@ import { availableRelPath, inFilesRoot, moveFile, normalizeFolder, sanitizeBaseN
 
 function runTool(cmd: string, args: string[]): Promise<{ code: number; stdout: string }> {
   return new Promise((resolve) => {
-    const proc = spawn(cmd, args);
+    const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], timeout: 300_000 });
     let stdout = "";
     proc.stdout.on("data", (d) => (stdout += d));
     proc.on("error", () => resolve({ code: -1, stdout }));

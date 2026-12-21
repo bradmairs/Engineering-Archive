@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDateTime } from "../lib/format";
 
@@ -31,7 +31,7 @@ export default function MediaDetail() {
   const analyze = useMutation({
     mutationFn: () => api.media.analyze(id!),
     onSuccess: (updated) => queryClient.setQueryData(["media", id], updated),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const applySuggestedName = useMutation({
@@ -40,7 +40,7 @@ export default function MediaDetail() {
       queryClient.setQueryData(["media", id], updated);
       queryClient.invalidateQueries({ queryKey: ["media"] });
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const [customName, setCustomName] = useState("");
@@ -51,9 +51,10 @@ export default function MediaDetail() {
       queryClient.invalidateQueries({ queryKey: ["media"] });
       setCustomName("");
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
+  if (!isLoading && !item) return <p className="text-slate-500">This item isn't in the archive. It may have been deleted (check the Trash).</p>;
   if (isLoading || !item) return <p className="text-slate-500">Loading…</p>;
 
   const tagNames = item.tags.map((t) => t.tag.name);
@@ -69,7 +70,7 @@ export default function MediaDetail() {
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-black dark:border-slate-800">
           {item.kind === "PHOTO" ? (
-            <img src={api.media.originalUrl(item.id)} alt={item.fileName} className="mx-auto max-h-[75vh]" />
+            <img src={api.media.previewUrl(item.id)} alt={item.fileName} className="mx-auto max-h-[75vh]" />
           ) : (
             <video
               src={api.media.originalUrl(item.id)}
