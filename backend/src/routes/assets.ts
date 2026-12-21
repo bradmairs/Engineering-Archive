@@ -6,7 +6,7 @@ import type { MultipartFile } from "@fastify/multipart";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { inspectionsDue } from "../services/inspections.js";
+import { inspectionsDue, syncLastInspected } from "../services/inspections.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
 import { parseCoordinate } from "../utils/validate.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
@@ -390,12 +390,13 @@ export default async function assetRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  /** Marks an asset as inspected today, for the maintenance-scheduling widget on the Dashboard. */
+  /** Records an inspection today with nothing else to say. The fuller form is routes/inspections.ts. */
   app.post<{ Params: { id: string } }>("/api/assets/:id/mark-inspected", async (req, reply) => {
     const asset = await prisma.asset.findUnique({ where: { id: req.params.id } });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
 
-    const updated = await prisma.asset.update({ where: { id: req.params.id }, data: { lastInspectedAt: new Date() } });
+    await prisma.inspection.create({ data: { assetId: asset.id, inspectedAt: new Date(), createdBy: req.user?.username } });
+    const updated = await syncLastInspected(asset.id);
     await logAction(req, "asset.mark-inspected", "Asset", asset.id, { name: asset.name });
     return updated;
   });

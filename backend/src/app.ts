@@ -14,6 +14,7 @@ import drawingSetRoutes from "./routes/drawingSets.js";
 import drawingRoutes from "./routes/drawings.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
+import inspectionRoutes from "./routes/inspections.js";
 import ingestRoutes from "./routes/ingest.js";
 import mediaRoutes from "./routes/media.js";
 import noteLinkRoutes from "./routes/noteLinks.js";
@@ -95,6 +96,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(drawingRoutes);
     await protectedApp.register(drawingSetRoutes);
     await protectedApp.register(noteLinkRoutes);
+    await protectedApp.register(inspectionRoutes);
 
     // Admin-only, regardless of HTTP method — these expose or manage things
     // (other people's logins, security-sensitive audit history, integration

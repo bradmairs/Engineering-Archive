@@ -29,6 +29,7 @@ export async function resetDb() {
   await prisma.savedSearch.deleteMany();
   await prisma.scanRun.deleteMany();
   await prisma.geocodeCache.deleteMany();
+  await prisma.inspection.deleteMany();
   await prisma.asset.deleteMany();
   await prisma.assetType.deleteMany();
   await prisma.user.deleteMany();

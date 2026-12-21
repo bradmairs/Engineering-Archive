@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { MediaItem } from "../api/types";
 import { ConnectionLost, uploadFile } from "../api/upload";
@@ -30,7 +30,8 @@ export default function MediaUpload() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [queue, setQueue] = useState<Picked[]>([]);
-  const [assetId, setAssetId] = useState("");
+  const [params] = useSearchParams();
+  const [assetId, setAssetId] = useState(params.get("assetId") ?? "");
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);

@@ -20,6 +20,8 @@ const Account = lazy(() => import("./pages/Account"));
 const AssetDetail = lazy(() => import("./pages/AssetDetail"));
 const Assets = lazy(() => import("./pages/Assets"));
 const AuditLog = lazy(() => import("./pages/AuditLog"));
+const AssetLabels = lazy(() => import("./pages/AssetLabels"));
+const Compare = lazy(() => import("./pages/Compare"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Duplicates = lazy(() => import("./pages/Duplicates"));
 const Files = lazy(() => import("./pages/Files"));
@@ -119,8 +121,10 @@ export default function App() {
   return (
     <AuthProvider user={me}>
       <div className="min-h-screen">
+        <div className="contents print:hidden">
         <NavBar username={me.username} role={me.role} onLogout={logout} />
         <OutboxBanner />
+        </div>
         <main className="mx-auto max-w-7xl px-4 py-6">
           <ErrorBoundary key={location.pathname}>
           <Suspense fallback={<p className="text-slate-500">Loading…</p>}>
@@ -146,6 +150,8 @@ export default function App() {
               />
               <Route path="/media/:id" element={<MediaDetail />} />
               <Route path="/assets" element={<Assets />} />
+              <Route path="/assets/labels" element={<AssetLabels />} />
+              <Route path="/compare" element={<Compare />} />
               <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/files" element={<Files />} />
               <Route path="/drawings" element={<Drawings />} />

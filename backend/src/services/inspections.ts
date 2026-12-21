@@ -18,3 +18,9 @@ export async function inspectionsDue() {
     })
     .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
 }
+
+/** Keeps Asset.lastInspectedAt equal to its newest inspection, so adding a missed one or deleting a mistake moves the due date too. */
+export async function syncLastInspected(assetId: string) {
+  const newest = await prisma.inspection.findFirst({ where: { assetId }, orderBy: { inspectedAt: "desc" }, select: { inspectedAt: true } });
+  return prisma.asset.update({ where: { id: assetId }, data: { lastInspectedAt: newest?.inspectedAt ?? null } });
+}

@@ -49,8 +49,8 @@ model Asset {
   // purged after the retention window (see services/trash.ts).
   deletedAt DateTime?
 
-  // Manual maintenance scheduling — no separate inspection log, just "when
-  // was this last checked" and "how often should it be". Both null means
+  // Manual maintenance scheduling: "when was this last checked" (kept equal to
+  // the newest Inspection) and "how often should it be". Both null means
   // this asset doesn't track inspections at all (not shown as due/overdue).
   inspectionIntervalDays Int?
   lastInspectedAt        DateTime?
@@ -67,10 +67,27 @@ model Asset {
   shareLinks          ShareLink[]
   drawings            Drawing[]
   noteLinks           NoteLink[]
+  inspections         Inspection[]
 
   @@index([assetTypeId])
   @@index([parentId])
   @@index([deletedAt])
+}
+
+// One visit to an asset: what was found, how it looked, and photos of it.
+model Inspection {
+  id          String   @id @default(cuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  inspectedAt DateTime
+  condition   Int? // 1 (very good) to 5 (very poor), the scale councils and water authorities use
+  notes       String?
+  createdBy   String? // username, denormalized like AuditLog
+  createdAt   DateTime @default(now())
+
+  media MediaItem[]
+
+  @@index([assetId, inspectedAt])
 }
 
 model Tag {
@@ -143,7 +160,8 @@ model MediaItem {
   externalSource String?
   externalId     String?
 
-  tags MediaTag[]
+  tags        MediaTag[]
+  inspections Inspection[]
 
   @@unique([externalSource, externalId])
   @@index([assetId])

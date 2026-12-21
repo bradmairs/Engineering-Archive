@@ -113,6 +113,7 @@ const PAST: Record<string, string> = {
   "bulk-tag": "tagged several",
 };
 const NOUN: Record<string, string> = {
+  Inspection: "an inspection of",
   MediaItem: "photo/video",
   FileDocument: "file",
   DrawingSet: "drawing set",
