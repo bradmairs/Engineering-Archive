@@ -4,6 +4,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { HttpError } from "../utils/httpError.js";
 import { volumeOnline } from "../utils/volume.js";
+import { removeDrawingPages } from "./drawingPages.js";
 import { removePreview, removeThumbnail } from "./thumbnails.js";
 
 /**
@@ -46,6 +47,7 @@ export async function purgeFile(item: { id: string; relPath: string }) {
   await deleteFromVolume(config.filesRoot, item.relPath);
   await prisma.fileDocument.updateMany({ where: { revisionOfId: item.id }, data: { revisionOfId: null } });
   await prisma.fileDocument.delete({ where: { id: item.id } });
+  await removeDrawingPages(item.id);
 }
 
 /** Purges everything in the trash matching `deletedAt`, counting per-item failures so one bad row doesn't leave the rest behind. */

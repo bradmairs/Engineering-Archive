@@ -320,12 +320,25 @@ export interface ApiKeyCreated extends ApiKey {
   key: string;
 }
 
+export interface DrawingPin {
+  id: string;
+  page: number;
+  x: number;
+  y: number;
+  text: string;
+  resolved: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  media: { id: string; fileName: string; thumbnailPath: string | null } | null;
+}
+
 export interface SearchResponse {
   query: string;
   assets: Asset[];
   media: MediaItem[];
-  files: FileDocument[];
-  drawings: Omit<Drawing, "file">[];
+  /** textMatch: the words around the match, when it was found inside the document. */
+  files: (FileDocument & { textMatch: string | null })[];
+  drawings: (Omit<Drawing, "file"> & { textMatch: string | null })[];
 }
 
 export interface AskSearchResponse extends SearchResponse {

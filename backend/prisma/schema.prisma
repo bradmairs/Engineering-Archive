@@ -162,6 +162,7 @@ model MediaItem {
 
   tags        MediaTag[]
   inspections Inspection[]
+  drawingPins DrawingPin[]
 
   @@unique([externalSource, externalId])
   @@index([assetId])
@@ -207,11 +208,12 @@ model FileDocument {
   revisionOf    FileDocument?  @relation("FileRevisions", fields: [revisionOfId], references: [id])
   revisions     FileDocument[] @relation("FileRevisions")
 
-  // Best-effort OCR text (see services/ocr.ts) — null until extracted (or if
-  // OCR is disabled, or the file type isn't supported). Purely for search;
-  // never shown as an editable field.
-  ocrText  String?
-  ocrRanAt DateTime?
+  // The document's text, for search only: its own when it has any (see
+  // services/documentText.ts), else from OCR. ocrRanAt is empty while OCR could
+  // still add something; textCheckedAt is empty until its own text was looked for.
+  ocrText       String?
+  ocrRanAt      DateTime?
+  textCheckedAt DateTime?
 
   drawing    Drawing?
   drawingSet DrawingSet? @relation("DrawingSetFile")
@@ -434,6 +436,7 @@ model Drawing {
   assets     Asset[]
 
   noteLinks NoteLink[]
+  pins DrawingPin[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -493,4 +496,24 @@ model DrawingSet {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// A note and/or photo at a spot on a drawing. x and y are fractions of the
+// page (0,0 top left), so they hold at any size. Never written into the PDF.
+model DrawingPin {
+  id        String     @id @default(cuid())
+  drawingId String
+  drawing   Drawing    @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  page      Int        @default(1)
+  x         Float
+  y         Float
+  text      String     @default("")
+  mediaId   String?
+  media     MediaItem? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  resolved  Boolean    @default(false)
+  createdBy String? // username, denormalized like AuditLog
+  createdAt DateTime   @default(now())
+
+  @@index([drawingId])
+  @@index([mediaId])
 }

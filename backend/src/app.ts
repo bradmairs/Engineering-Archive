@@ -10,6 +10,7 @@ import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
 import backupRoutes from "./routes/backup.js";
 import chunkedUploadRoutes from "./routes/chunkedUploads.js";
+import drawingPinRoutes from "./routes/drawingPins.js";
 import drawingSetRoutes from "./routes/drawingSets.js";
 import drawingRoutes from "./routes/drawings.js";
 import externalRoutes from "./routes/external.js";
@@ -95,6 +96,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(chunkedUploadRoutes);
     await protectedApp.register(drawingRoutes);
     await protectedApp.register(drawingSetRoutes);
+    await protectedApp.register(drawingPinRoutes);
     await protectedApp.register(noteLinkRoutes);
     await protectedApp.register(inspectionRoutes);
 

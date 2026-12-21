@@ -1,9 +1,8 @@
 import type { Stats } from "node:fs";
 import path from "node:path";
-import { config } from "../config.js";
 import { findAssetByFolderName } from "./assetMatch.js";
 import { sha1File } from "./checksum.js";
-import { extractOcrText } from "./ocr.js";
+import { readText } from "./documentText.js";
 
 const CATEGORY_BY_EXT: Record<string, string> = {
   ".dwg": "drawing",
@@ -27,7 +26,7 @@ export async function fileDocumentData(absPath: string, relPath: string, stat: P
   const ext = path.extname(relPath).toLowerCase();
   const assetId = await findAssetByFolderName(relPath);
   const checksum = await sha1File(absPath).catch(() => undefined);
-  const ocrText = await extractOcrText(absPath, ext);
+  const text = await readText(absPath, ext);
   return {
     fileName: path.basename(relPath),
     fileSize: stat.size,
@@ -36,7 +35,6 @@ export async function fileDocumentData(absPath: string, relPath: string, stat: P
     category: categoryForExtension(ext),
     modifiedAt: stat.mtime,
     assetId: assetId ?? undefined,
-    ocrText,
-    ocrRanAt: config.ocrEnabled ? new Date() : undefined,
+    ...text,
   };
 }

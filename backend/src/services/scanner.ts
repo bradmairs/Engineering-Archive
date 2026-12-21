@@ -6,7 +6,7 @@ import { sha1File } from "./checksum.js";
 import { fileDocumentData } from "./fileIngest.js";
 import { walk } from "./fsWalk.js";
 import { generateThumbnail, ingestMediaFile, runAiAnalysis } from "./mediaIngest.js";
-import { extractOcrText } from "./ocr.js";
+import { hasOwnText, readText } from "./documentText.js";
 import { removePreview, removeThumbnail } from "./thumbnails.js";
 
 export type ScanTarget = "MEDIA" | "FILES";
@@ -168,7 +168,7 @@ export async function scanFiles(scanRunId: string, allowMassRemoval = false): Pr
   const seenRelPaths = new Set<string>();
 
   const rows = await prisma.fileDocument.findMany({
-    select: { id: true, relPath: true, fileSize: true, modifiedAt: true, category: true, assetId: true, ocrRanAt: true },
+    select: { id: true, relPath: true, fileSize: true, modifiedAt: true, category: true, assetId: true, ocrRanAt: true, textCheckedAt: true },
   });
   await requireVolume(config.filesRoot, "files", rows.length);
   const known = new Map(rows.map((r) => [r.relPath, r]));
@@ -185,11 +185,12 @@ export async function scanFiles(scanRunId: string, allowMassRemoval = false): Pr
     try {
       const existing = known.get(file.relPath);
       if (existing && existing.modifiedAt.getTime() === file.stat.mtime.getTime() && existing.fileSize === file.stat.size) {
-        // Unchanged — skip full re-extraction, but retry OCR if a previous
-        // attempt never completed (e.g. OCR was just enabled).
-        if (config.ocrEnabled && !existing.ocrRanAt) {
-          const text = await extractOcrText(file.absPath, ext);
-          await prisma.fileDocument.update({ where: { id: existing.id }, data: { ocrText: text, ocrRanAt: new Date() } });
+        // Unchanged — skip full re-extraction, but read its text if that hasn't
+        // happened yet (added before 2.8.0, or OCR was just turned on).
+        if ((!existing.textCheckedAt && hasOwnText(ext)) || (config.ocrEnabled && !existing.ocrRanAt)) {
+          const { ocrText, ...checked } = await readText(file.absPath, ext);
+          // Text from an earlier OCR is kept when there's nothing better.
+          await prisma.fileDocument.update({ where: { id: existing.id }, data: { ...checked, ...(ocrText ? { ocrText } : {}) } });
         }
         continue;
       }
