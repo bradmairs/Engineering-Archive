@@ -49,6 +49,7 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
     }),
     prisma.fileDocument.findMany({
       where: {
+        deletedAt: null,
         ...(dated ? { modifiedAt: dated } : {}),
         OR: [
           { fileName: { contains: q } },
@@ -77,7 +78,7 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
           { address: { contains: q } },
           { assets: { some: { name: { contains: q } } } },
           { assetTypes: { some: { label: { contains: q } } } },
-          { file: { ocrText: { contains: q } } },
+          { file: { deletedAt: null, ocrText: { contains: q } } },
         ],
       },
       include: {

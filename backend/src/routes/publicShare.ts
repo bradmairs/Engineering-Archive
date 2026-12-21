@@ -2,6 +2,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { liveFile } from "../services/liveFile.js";
 import { sendDiskFile } from "../utils/sendFile.js";
 import { mimeForExt, playableMime } from "../utils/mime.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
@@ -51,7 +52,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
           orderBy: { capturedAt: "desc" },
           select: { id: true, fileName: true, kind: true, capturedAt: true, thumbnailPath: true },
         },
-        fileDocuments: { select: { id: true, fileName: true, category: true, fileSize: true } },
+        fileDocuments: { where: { deletedAt: null }, select: { id: true, fileName: true, category: true, fileSize: true } },
       },
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "This link is invalid or has expired." });
@@ -127,7 +128,7 @@ export default async function publicShareRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const link = await loadLink(req.params.token);
       if (!link || link.kind !== "asset") return reply.code(404).send();
-      const doc = await prisma.fileDocument.findUnique({ where: { id: req.params.fileId } });
+      const doc = await liveFile(req.params.fileId);
       if (!doc || doc.assetId !== link.assetId) return reply.code(404).send();
 
       return sendDiskFile(req, reply, path.join(config.filesRoot, doc.relPath), {

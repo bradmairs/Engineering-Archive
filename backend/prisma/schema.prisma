@@ -198,12 +198,15 @@ model FileDocument {
   drawing    Drawing?
   drawingSet DrawingSet? @relation("DrawingSetFile")
 
+  // Soft delete, the same as MediaItem.deletedAt: the file stays on the volume until purged.
+  deletedAt DateTime?
+
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
   @@index([needsReview])
   @@index([checksum])
-  @@index([modifiedAt])
+  @@index([deletedAt, modifiedAt])
   @@index([importedAt])
 }
 
@@ -255,6 +258,29 @@ model User {
 
   sessions            Session[]
   twoFactorChallenges TwoFactorChallenge[]
+  recoveryCodes       RecoveryCode[]
+}
+
+// One-time codes for signing in without the authenticator app. Only the hash
+// is kept; a used code stays (usedAt) so the Account page can count what's left.
+model RecoveryCode {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+  usedAt   DateTime?
+
+  @@unique([userId, codeHash])
+}
+
+// Something that needs attention right now (see services/alerts.ts). A row
+// exists while the problem does, so each one is sent once, not every check.
+model Alert {
+  key       String    @id // e.g. "scan:MEDIA", "backup", "inspection:<assetId>:<due>"
+  title     String
+  message   String
+  since     DateTime  @default(now())
+  sentAt    DateTime? // null until a channel accepted it
 }
 
 model Session {

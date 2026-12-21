@@ -7,6 +7,7 @@ import { fileDocumentData } from "../services/fileIngest.js";
 import { DRAWING_INCLUDE, type DrawingFilters, findDrawings } from "../services/drawingQuery.js";
 import { type DrawingData, InvalidDrawing, parseDrawing, titleFromFileName, toPrisma } from "../services/drawingInput.js";
 import { pdfPageCount, queueSetProcessing } from "../services/drawingSets.js";
+import { hideTrashedFile } from "../services/liveFile.js";
 import { receiveFileUpload, UploadError } from "../services/fileUpload.js";
 
 export const DEFAULT_DISCIPLINES = ["civil", "mechanical", "electrical", "structural", "process", "instrumentation", "architectural"];
@@ -20,7 +21,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
   app.get("/api/drawings/facets", async () => {
     const [rows, unlinkedFiles] = await Promise.all([
       prisma.drawing.findMany({ select: { discipline: true, status: true } }),
-      prisma.fileDocument.count({ where: { category: "drawing", drawing: null } }),
+      prisma.fileDocument.count({ where: { category: "drawing", drawing: null, deletedAt: null } }),
     ]);
     const collect = (defaults: string[], used: (string | null)[]) =>
       [...new Set([...defaults, ...used.filter((v): v is string => !!v)])].sort((a, b) => a.localeCompare(b));
@@ -35,7 +36,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { q?: string } }>("/api/drawings/available-files", async (req) => {
     const term = req.query.q?.trim();
     return prisma.fileDocument.findMany({
-      where: { drawing: null, ...(term ? { OR: [{ fileName: { contains: term } }, { relPath: { contains: term } }] } : {}) },
+      where: { drawing: null, deletedAt: null, ...(term ? { OR: [{ fileName: { contains: term } }, { relPath: { contains: term } }] } : {}) },
       select: { id: true, fileName: true, relPath: true, category: true },
       orderBy: [{ category: "asc" }, { relPath: "asc" }],
       take: 200,
@@ -52,7 +53,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
           orderBy: { revision: "asc" },
         })
       : [];
-    return { ...drawing, revisions };
+    return { ...hideTrashedFile(drawing), revisions };
   });
 
   app.post<{ Body: Record<string, unknown> }>("/api/drawings", async (req, reply) => {
@@ -141,7 +142,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
   /** Makes a drawing for every drawing-typed file that isn't one yet, carrying over its asset. */
   app.post("/api/drawings/import-files", async (req) => {
     const files = await prisma.fileDocument.findMany({
-      where: { category: "drawing", drawing: null },
+      where: { category: "drawing", drawing: null, deletedAt: null },
       select: { id: true, fileName: true, description: true, revisionLabel: true, assetId: true },
     });
     for (const f of files) {
@@ -174,7 +175,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
       include: DRAWING_INCLUDE,
     });
     await logAction(req, "drawing.update", "Drawing", drawing.id, { title: drawing.title, fields: Object.keys(data) });
-    return drawing;
+    return hideTrashedFile(drawing);
   });
 
   /** Removes the drawing record only — its file stays on the files volume and in Files. */

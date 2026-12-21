@@ -31,6 +31,7 @@ const Drawings = lazy(() => import("./pages/Drawings"));
 const DrawingDetail = lazy(() => import("./pages/DrawingDetail"));
 const DrawingSetUpload = lazy(() => import("./pages/DrawingSetUpload"));
 const DrawingSetReview = lazy(() => import("./pages/DrawingSetReview"));
+const System = lazy(() => import("./pages/System"));
 const Trash = lazy(() => import("./pages/Trash"));
 const Upload = lazy(() => import("./pages/Upload"));
 const Users = lazy(() => import("./pages/Users"));
@@ -153,6 +154,14 @@ export default function App() {
                 element={
                   <RequireAdmin>
                     <AuditLog />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/system"
+                element={
+                  <RequireAdmin>
+                    <System />
                   </RequireAdmin>
                 }
               />

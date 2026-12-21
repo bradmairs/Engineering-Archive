@@ -4,6 +4,7 @@ import { requireApiKey } from "../services/apiKeyAuth.js";
 import { DRAWING_INCLUDE, findDrawings } from "../services/drawingQuery.js";
 import { inspectionsDue } from "../services/inspections.js";
 import { intParam } from "../utils/paging.js";
+import { hideTrashedFile } from "../services/liveFile.js";
 import { runSearch } from "../services/searchQuery.js";
 
 type DrawingRow = Awaited<ReturnType<typeof findDrawings>>[number];
@@ -41,7 +42,7 @@ export default async function externalRoutes(app: FastifyInstance) {
         prisma.mediaItem.count({ where: { deletedAt: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
-        prisma.fileDocument.count(),
+        prisma.fileDocument.count({ where: { deletedAt: null } }),
         prisma.asset.count({ where: { deletedAt: null } }),
         prisma.scanRun.findFirst({ orderBy: { startedAt: "desc" } }),
       ]);
@@ -129,7 +130,7 @@ export default async function externalRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
       include: {
         assetType: { select: { label: true } },
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } } },
       },
     });
     return { items: assets };
@@ -168,7 +169,7 @@ export default async function externalRoutes(app: FastifyInstance) {
           orderBy: { revision: "asc" },
         })
       : [];
-    return { ...drawingSummary(drawing), revisions };
+    return { ...drawingSummary(hideTrashedFile(drawing)), revisions };
   });
 
   app.get<{ Querystring: { q?: string; assetId?: string; category?: string; limit?: string } }>(
@@ -180,6 +181,7 @@ export default async function externalRoutes(app: FastifyInstance) {
       const limit = intParam(req.query.limit, 25, 1, 100);
       const files = await prisma.fileDocument.findMany({
         where: {
+          deletedAt: null,
           ...(assetId ? { assetId } : {}),
           ...(category ? { category } : {}),
           ...(term

@@ -1,6 +1,8 @@
 import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
+import { checkAlerts } from "./services/alerts.js";
+import { backUpIfDue } from "./services/backups.js";
 import { housekeeping } from "./services/housekeeping.js";
 import { type ScanTarget, scanFinished, startScan } from "./services/scanner.js";
 import { purgeExpiredTrash } from "./services/trash.js";
@@ -26,9 +28,9 @@ async function triggerScan(label: string) {
       }
     }
 
-    const { mediaPurged, assetsPurged, failed } = await purgeExpiredTrash();
-    if (mediaPurged || assetsPurged || failed) {
-      app.log.info(`Purged expired trash: ${mediaPurged} media item(s), ${assetsPurged} asset(s), ${failed} left for next time`);
+    const { mediaPurged, filesPurged, assetsPurged, failed } = await purgeExpiredTrash();
+    if (mediaPurged || filesPurged || assetsPurged || failed) {
+      app.log.info(`Purged expired trash: ${mediaPurged} media item(s), ${filesPurged} file(s), ${assetsPurged} asset(s), ${failed} left for next time`);
     }
     await housekeeping();
   } catch (err) {
@@ -45,6 +47,24 @@ if (config.scanOnStartup) {
 if (config.scanIntervalMinutes > 0) {
   setInterval(() => void triggerScan("scheduled"), config.scanIntervalMinutes * 60 * 1000);
 }
+
+// Nightly backup and alerts, on their own clock so a long scan can't hold them up.
+const MAINTENANCE_MS = 10 * 60 * 1000;
+let maintaining = false;
+async function maintain() {
+  if (maintaining) return;
+  maintaining = true;
+  try {
+    await backUpIfDue(app.log);
+    await checkAlerts(app.log);
+  } catch (err) {
+    app.log.warn({ err }, "Backup/alert check failed");
+  } finally {
+    maintaining = false;
+  }
+}
+setTimeout(() => void maintain(), 60_000).unref();
+setInterval(() => void maintain(), MAINTENANCE_MS);
 
 // `docker stop` / an update sends SIGTERM. Node ignores it as a container's
 // main process unless it's handled, so every restart used to wait 10 seconds

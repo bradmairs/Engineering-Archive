@@ -11,6 +11,7 @@ import {
   sessionCookieOptions,
   verifyPassword,
 } from "../services/passwordAuth.js";
+import { newRecoveryCodes, recoveryCodesLeft, useRecoveryCode } from "../services/recoveryCodes.js";
 import { generateSecret, otpauthUrl, verifyTotp } from "../services/totp.js";
 
 // How long a "password verified, waiting on the TOTP code" challenge from
@@ -118,7 +119,10 @@ export default async function authRoutes(app: FastifyInstance) {
         return;
       }
 
-      if (!challenge.user.totpSecret || !verifyTotp(challenge.user.totpSecret, code)) {
+      const { user } = challenge;
+      const byApp = !!user.totpSecret && verifyTotp(user.totpSecret, code);
+      const byRecovery = !byApp && user.totpEnabled && (await useRecoveryCode(user.id, code));
+      if (!byApp && !byRecovery) {
         await logLoginAttempt(false, challenge.user.username, req.ip, challenge.user.id, "auth.totp-failed");
         reply.code(401).send({ error: "Invalid code" });
         return;
@@ -134,7 +138,7 @@ export default async function authRoutes(app: FastifyInstance) {
         data: { userId: challenge.user.id, tokenHash: hashSessionToken(token), expiresAt },
       });
 
-      await logLoginAttempt(true, challenge.user.username, req.ip, challenge.user.id);
+      await logLoginAttempt(true, user.username, req.ip, user.id, byRecovery ? "auth.login-recovery-code" : undefined);
       reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions(expiresAt, req));
       return { username: challenge.user.username, role: challenge.user.role };
     },
@@ -245,7 +249,7 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.get("/api/auth/2fa/status", { preHandler: requireAuth }, async (req) => {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
-    return { enabled: user.totpEnabled };
+    return { enabled: user.totpEnabled, recoveryCodesLeft: user.totpEnabled ? await recoveryCodesLeft(user.id) : 0 };
   });
 
   /** Starts (or restarts) 2FA setup: generates a new secret and returns it plus the otpauth:// URI for an authenticator app. Not enabled until /enable confirms a code generated from it. */
@@ -280,7 +284,20 @@ export default async function authRoutes(app: FastifyInstance) {
 
     await prisma.user.update({ where: { id: user.id }, data: { totpEnabled: true } });
     await logAction(req, "auth.2fa-enable", "User", user.id, { username: user.username });
-    reply.code(204).send();
+    // Shown this once; only their hashes are kept.
+    return { recoveryCodes: await newRecoveryCodes(user.id) };
+  });
+
+  /** Replaces every recovery code, used or not. Takes the password, since a code is as good as the authenticator app. */
+  app.post<{ Body: { password?: string } }>("/api/auth/2fa/recovery-codes", { preHandler: requireAuth }, async (req, reply) => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+    const { password } = req.body;
+    if (typeof password !== "string" || !(await verifyPassword(password, user.passwordHash))) {
+      return reply.code(401).send({ error: "Current password is incorrect" });
+    }
+    if (!user.totpEnabled) return reply.code(400).send({ error: "Turn on two-factor authentication first" });
+    await logAction(req, "auth.2fa-recovery-codes", "User", user.id, { username: user.username });
+    return { recoveryCodes: await newRecoveryCodes(user.id) };
   });
 
   app.post<{ Body: { password?: string } }>(
@@ -295,7 +312,7 @@ export default async function authRoutes(app: FastifyInstance) {
         return;
       }
 
-      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false } });
+      await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false, recoveryCodes: { deleteMany: {} } } });
       await logAction(req, "auth.2fa-disable", "User", user.id, { username: user.username });
       reply.code(204).send();
     },

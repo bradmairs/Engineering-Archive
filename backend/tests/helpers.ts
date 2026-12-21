@@ -15,6 +15,7 @@ export async function resetDb() {
   await prisma.auditLog.deleteMany();
   await prisma.twoFactorChallenge.deleteMany();
   await prisma.session.deleteMany();
+  await prisma.alert.deleteMany();
   await prisma.apiKey.deleteMany();
   await prisma.mediaTag.deleteMany();
   await prisma.tag.deleteMany();

@@ -13,7 +13,7 @@ function isValidRole(role: unknown): role is Role {
 export default async function userRoutes(app: FastifyInstance) {
   app.get("/api/users", async () =>
     prisma.user.findMany({
-      select: { id: true, username: true, role: true, createdAt: true },
+      select: { id: true, username: true, role: true, createdAt: true, totpEnabled: true },
       orderBy: { createdAt: "asc" },
     }),
   );
@@ -95,6 +95,19 @@ export default async function userRoutes(app: FastifyInstance) {
       return { id: updated.id, username: updated.username, role: updated.role, createdAt: updated.createdAt };
     },
   );
+
+  /** For someone locked out of their authenticator app with no recovery codes left. Signs them out everywhere too. */
+  app.post<{ Params: { id: string } }>("/api/users/:id/reset-2fa", async (req, reply) => {
+    if (req.params.id === req.user!.id) return reply.code(400).send({ error: "Turn off your own two-factor authentication on the Account page" });
+    const target = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!target) return reply.code(404).send({ error: "not found" });
+    await prisma.user.update({
+      where: { id: target.id },
+      data: { totpSecret: null, totpEnabled: false, recoveryCodes: { deleteMany: {} }, sessions: { deleteMany: {} } },
+    });
+    await logAction(req, "user.reset-2fa", "User", target.id, { username: target.username });
+    return reply.code(204).send();
+  });
 
   app.delete<{ Params: { id: string } }>("/api/users/:id", async (req, reply) => {
     if (req.params.id === req.user!.id) {

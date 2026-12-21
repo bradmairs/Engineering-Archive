@@ -22,6 +22,7 @@ import type {
   MediaGeoItem,
   MediaItem,
   NoteLink,
+  PhotoTimes,
   Paginated,
   PublicShare,
   Role,
@@ -31,6 +32,7 @@ import type {
   ShareLink,
   SiteVisitReport,
   Stats,
+  SystemStatus,
   StorageStats,
   Tag,
   TotpSetup,
@@ -115,7 +117,9 @@ export const api = {
     totp: {
       status: () => request<TotpStatus>("/auth/2fa/status"),
       setup: () => request<TotpSetup>("/auth/2fa/setup", { method: "POST" }),
-      enable: (code: string) => request<void>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+      enable: (code: string) => request<{ recoveryCodes: string[] }>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+      newRecoveryCodes: (password: string) =>
+        request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { method: "POST", body: JSON.stringify({ password }) }),
       disable: (password: string) =>
         request<void>("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password }) }),
     },
@@ -195,9 +199,11 @@ export const api = {
 
   trash: {
     list: () => request<TrashResponse>("/trash"),
-    empty: () => request<{ mediaPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
+    empty: () => request<{ mediaPurged: number; filesPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
     restoreMedia: (id: string) => request<void>(`/trash/media/${id}/restore`, { method: "POST" }),
     purgeMedia: (id: string) => request<void>(`/trash/media/${id}`, { method: "DELETE" }),
+    restoreFile: (id: string) => request<void>(`/trash/files/${id}/restore`, { method: "POST" }),
+    purgeFile: (id: string) => request<void>(`/trash/files/${id}`, { method: "DELETE" }),
     restoreAsset: (id: string) => request<void>(`/trash/assets/${id}/restore`, { method: "POST" }),
     purgeAsset: (id: string) => request<void>(`/trash/assets/${id}`, { method: "DELETE" }),
   },
@@ -331,7 +337,16 @@ export const api = {
       request<UserAccount>("/users", { method: "POST", body: JSON.stringify({ username, password, role }) }),
     updateRole: (id: string, role: Role) =>
       request<UserAccount>(`/users/${id}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
+    reset2fa: (id: string) => request<void>(`/users/${id}/reset-2fa`, { method: "POST" }),
     remove: (id: string) => request<void>(`/users/${id}`, { method: "DELETE" }),
+  },
+
+  system: {
+    get: () => request<SystemStatus>("/system"),
+    backUp: () => request<{ name: string }>("/system/backup", { method: "POST" }),
+    testAlert: () => request<{ errors: string[] }>("/system/test-alert", { method: "POST" }),
+    photoTimes: () => request<PhotoTimes>("/system/photo-times"),
+    fixPhotoTimes: () => request<PhotoTimes>("/system/photo-times", { method: "POST" }),
   },
 
   backup: {

@@ -16,6 +16,7 @@ const links = [
   { to: "/duplicates", label: "Duplicates" },
   { to: "/integrations", label: "Integrations", adminOnly: true },
   { to: "/users", label: "Users", adminOnly: true },
+  { to: "/system", label: "System", adminOnly: true },
   { to: "/trash", label: "Trash", adminOnly: true },
 ];
 

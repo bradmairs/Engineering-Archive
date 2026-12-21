@@ -39,6 +39,14 @@ export default function Files() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "files"] }),
   });
 
+  const deleteFile = useMutation({
+    mutationFn: (id: string) => api.files.remove(id),
+    onSuccess: () => {
+      for (const key of ["files", "stats", "drawings"]) queryClient.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "Couldn't delete it. Please try again.")),
+  });
+
   const removeSavedSearch = useMutation({
     mutationFn: (id: string) => api.savedSearches.remove(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "files"] }),
@@ -362,6 +370,16 @@ export default function Files() {
                           >
                             History
                           </button>
+                          {isAdmin && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Move "${f.fileName}" to the Trash? You can restore it from there.`)) deleteFile.mutate(f.id);
+                              }}
+                              className="text-[11px] text-red-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                       {stats?.ocrEnabled && (
