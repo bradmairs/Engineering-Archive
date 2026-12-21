@@ -10,6 +10,7 @@ import { applyExifOffset } from "../src/services/metadata.js";
 import { nearestCity } from "../src/services/nearestCity.js";
 import { failInterruptedScans, scanFinished, startScan } from "../src/services/scanner.js";
 import { parseRange } from "../src/utils/sendFile.js";
+import { trustProxyHops } from "../src/utils/trustProxy.js";
 import { rangeEnd } from "../src/utils/validate.js";
 import { login, resetDb } from "./helpers.js";
 
@@ -291,6 +292,33 @@ describe("bad requests are refused, not crashes", () => {
     await call("POST", `/api/files/${a.id}/link-revision`, { rootId: b.id });
     const rows = await prisma.fileDocument.findMany({ orderBy: { relPath: "asc" } });
     expect(rows.map((r) => r.revisionOfId)).toEqual([b.id, null, b.id]);
+  });
+});
+
+describe("behind a proxy", () => {
+  const ipOf = async (remoteAddress: string, forwardedFor: string) => {
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      remoteAddress,
+      headers: { "x-forwarded-for": forwardedFor },
+      payload: { username: "nobody", password: "x" },
+    });
+    const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: "auth.login-failed" }, orderBy: { createdAt: "desc" } });
+    await prisma.auditLog.deleteMany();
+    return JSON.parse(entry.detail!).ip;
+  };
+
+  it("logs and limits by the visitor's address, not nginx's or a made-up one", async () => {
+    expect(await ipOf("172.18.0.3", "203.0.113.7")).toBe("203.0.113.7");
+    expect(await ipOf("::ffff:172.18.0.3", "6.6.6.6, 203.0.113.7")).toBe("203.0.113.7");
+    expect(await ipOf("198.51.100.9", "6.6.6.6")).toBe("198.51.100.9");
+  });
+
+  it("follows TRUST_PROXY_HOPS", () => {
+    const two = trustProxyHops(2);
+    expect([two("10.0.0.2", 0), two("198.51.100.1", 1), two("10.0.0.3", 2)]).toEqual([true, true, false]);
+    expect(trustProxyHops(0)("10.0.0.2", 0)).toBe(false);
   });
 });
 

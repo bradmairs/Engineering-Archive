@@ -34,6 +34,7 @@ import { removeRetiredStandardsDocs } from "./services/retiredStandards.js";
 import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
 import { failInterruptedScans } from "./services/scanner.js";
 import { errorHandler } from "./utils/errorHandler.js";
+import { trustProxyHops } from "./utils/trustProxy.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 
 /**
@@ -51,7 +52,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
         : { transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss", ignore: "pid,hostname" } } },
     // See server.ts's own comment on this — same reasoning applies to every
     // instance this factory builds, test or production.
-    trustProxy: config.trustProxyHops,
+    trustProxy: trustProxyHops(config.trustProxyHops),
   });
 
   await app.register(cors, { origin: config.corsOrigin, credentials: true });

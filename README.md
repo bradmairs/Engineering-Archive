@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.3** ([release notes](docs/releases/2.4.3.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.4.4** ([release notes](docs/releases/2.4.4.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -859,7 +859,7 @@ apps need. As-Built's `PARITY.md` lists what is native and what has no equivalen
 
 ## Local development
 
-Requires Node 20+.
+Requires Node 22+.
 
 ```bash
 # Backend
