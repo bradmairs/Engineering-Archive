@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 
 export default function BulkMediaActionsBar({
@@ -111,6 +112,12 @@ export default function BulkMediaActionsBar({
       >
         Delete
       </button>
+
+      {selectedIds.length === 2 && (
+        <Link to={`/compare?a=${selectedIds[0]}&b=${selectedIds[1]}`} className="text-xs text-brand-600 hover:underline">
+          Compare
+        </Link>
+      )}
 
       <button onClick={onClear} className="ml-auto text-xs text-slate-500 hover:underline">
         Clear selection

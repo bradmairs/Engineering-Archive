@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.6.0** ([release notes](docs/releases/2.6.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.7.0** ([release notes](docs/releases/2.7.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -420,12 +420,10 @@ unaffected — they authenticate with their own API key (see
 
 Any login (admin or viewer) can turn on TOTP-based two-factor authentication
 from their own **Account** page — it's self-service, not something an admin
-sets up for someone else. Click "Enable", add the shown setup key to an
+sets up for someone else. Click "Enable", scan the QR code (or type the key) with an
 authenticator app (Google Authenticator, 1Password, Authy, anything that
 speaks standard TOTP — RFC 6238, 30-second codes), then confirm with the
-6-digit code it shows. There's no QR code rendered; type the key in manually
-or follow the `otpauth://` link, which most authenticator apps also accept
-pasted directly.
+6-digit code it shows.
 
 Once enabled, logging in is two steps: password first, then the current
 code from your authenticator app — no session is created until both are
@@ -834,12 +832,28 @@ The Dashboard is a page of widgets:
 - **Inspections** — for any asset with a maintenance interval set (see
   below), the ones coming up soonest, with overdue ones called out.
 
-An asset's detail page has a **Maintenance** section (admin-editable) to
-set "inspect every N days" and record a "Mark inspected today" whenever a
-site visit happens — there's no separate inspection log, just a running
-next-due date computed from the interval and the last time it was marked.
-Leave the interval unset for assets that don't need scheduled inspections;
-they simply don't show up in the widget.
+### Inspections
+
+An asset's page has an **Inspections** section. Admins set "inspect every N
+days" and record each visit: the date, a condition from 1 (very good) to 5
+(very poor), notes, and photos already on the asset. Everything stays as a
+dated history that can be edited, and the next due date follows the newest one.
+Leave the interval unset for assets that don't need a schedule. Overdue ones
+also send an [alert](#alerts).
+
+### Before and after
+
+**Before and after** on an asset with two or more photos lays one over the
+other with a divider to drag, or shows them side by side. It starts with the
+oldest and newest; pick any others underneath. In the Gallery, select two
+photos and choose **Compare**.
+
+### QR labels
+
+**Assets → QR labels** prints a label for every asset (or pick a type, or one
+asset from its own page). Scanning it with a phone camera opens that asset,
+after signing in, ready to add photos or record an inspection. Labels carry the
+address you have open when you print, so print from the address your phone uses.
 
 ## Correcting a photo's location on the map
 

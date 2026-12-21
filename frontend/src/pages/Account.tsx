@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api, apiErrorMessage } from "../api/client";
+import QrCode from "../components/QrCode";
 import RecoveryCodes from "../components/RecoveryCodes";
 import { formatDateTime } from "../lib/format";
 
@@ -184,20 +185,17 @@ export default function Account() {
         {totpSetup ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Add this to your authenticator app (Google Authenticator, 1Password, Authy, etc.) — scan it as a QR
-              code if your app can read a link, or type the key in manually.
+              Scan this with your authenticator app (Google Authenticator, 1Password, Authy, etc.), or type the key in.
             </p>
+            <QrCode text={totpSetup.otpauthUrl} label="QR code for your authenticator app" />
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">Setup key</label>
               <code className="block break-all rounded-md border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
                 {totpSetup.secret}
               </code>
             </div>
-            <a
-              href={totpSetup.otpauthUrl}
-              className="block break-all text-xs text-brand-600 hover:underline"
-            >
-              {totpSetup.otpauthUrl}
+            <a href={totpSetup.otpauthUrl} className="block text-xs text-brand-600 hover:underline">
+              On this phone? Open it in your authenticator app
             </a>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">

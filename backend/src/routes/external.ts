@@ -147,6 +147,11 @@ export default async function externalRoutes(app: FastifyInstance) {
           take: 10,
           select: { id: true, fileName: true, kind: true, capturedAt: true },
         },
+        inspections: {
+          orderBy: { inspectedAt: "desc" },
+          take: 10,
+          select: { inspectedAt: true, condition: true, notes: true, createdBy: true },
+        },
       },
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });

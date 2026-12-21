@@ -154,6 +154,17 @@ export interface TrashResponse {
   retentionDays: number;
 }
 
+export interface Inspection {
+  id: string;
+  assetId: string;
+  inspectedAt: string;
+  condition: number | null;
+  notes: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  media: { id: string; fileName: string; kind: MediaKind; thumbnailPath: string | null; capturedAt: string | null }[];
+}
+
 export interface InspectionDue {
   id: string;
   name: string;

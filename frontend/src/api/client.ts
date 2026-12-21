@@ -17,6 +17,7 @@ import type {
   DrawingSetDetail,
   DuplicatesResponse,
   FileDocument,
+  Inspection,
   InspectionDue,
   LoginResult,
   MediaGeoItem,
@@ -172,6 +173,15 @@ export const api = {
       }
       return res.json() as Promise<CsvImportResult>;
     },
+  },
+
+  inspections: {
+    list: (assetId: string) => request<Inspection[]>(`/assets/${assetId}/inspections`),
+    create: (assetId: string, data: { inspectedAt?: string; condition?: number | null; notes?: string | null; mediaIds?: string[] }) =>
+      request<Inspection>(`/assets/${assetId}/inspections`, { method: "POST", body: JSON.stringify(data) }),
+    update: (id: string, data: { inspectedAt?: string; condition?: number | null; notes?: string | null; mediaIds?: string[] }) =>
+      request<Inspection>(`/inspections/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/inspections/${id}`, { method: "DELETE" }),
   },
 
   trash: {
