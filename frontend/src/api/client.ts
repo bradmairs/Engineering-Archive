@@ -40,33 +40,10 @@ import type {
   TrashResponse,
   UserAccount,
 } from "./types";
+import { ApiError, BASE, request } from "./request";
+import { uploadFile } from "./upload";
 
-const BASE = "/api";
-
-/** A failed request, with its status so callers can tell "not signed in" from "server unreachable". */
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    statusText: string,
-    body: string,
-  ) {
-    super(`${status} ${statusText}: ${body}`);
-  }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // Fastify's JSON body parser rejects a request declaring
-  // Content-Type: application/json with an empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
-  // — only set it when there's actually a body to send.
-  const headers = init?.body !== undefined ? { "Content-Type": "application/json", ...init.headers } : init?.headers;
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new ApiError(res.status, res.statusText, body);
-  }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
-}
+export { ApiError };
 
 /** The server's `{ error }` message from a failed request, or the fallback. */
 export function apiErrorMessage(err: unknown, fallback: string): string {
@@ -260,21 +237,11 @@ export const api = {
         `/files/${id}/ai/drawing-details`,
         { method: "POST" },
       ),
-    upload: async (
+    upload: (
       file: File,
       opts: { folder?: string; assetId?: string; category?: string; description?: string } = {},
-    ) => {
-      // Text fields go before the file: the server reads `folder` before it writes the file.
-      const form = new FormData();
-      for (const [key, value] of Object.entries(opts)) if (value) form.append(key, value);
-      form.append("file", file);
-      const res = await fetch(`${BASE}/files/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new ApiError(res.status, res.statusText, body);
-      }
-      return res.json() as Promise<FileDocument>;
-    },
+      onProgress?: (fraction: number) => void,
+    ) => uploadFile<FileDocument>(file, "file", opts, onProgress),
     organize: (
       id: string,
       data: {
@@ -386,35 +353,15 @@ export const api = {
       request<Drawing>(`/drawings/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<void>(`/drawings/${id}`, { method: "DELETE" }),
     importFiles: () => request<{ created: number }>("/drawings/import-files", { method: "POST" }),
-    upload: async (file: File, data: DrawingInput, folder?: string) => {
-      // Fields before the file: the server reads them before writing it.
-      const form = new FormData();
-      form.append("data", JSON.stringify(data));
-      if (folder) form.append("folder", folder);
-      form.append("file", file);
-      const res = await fetch(`${BASE}/drawings/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new ApiError(res.status, res.statusText, body);
-      }
-      // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
-      return res.json() as Promise<Drawing | (DrawingSet & { kind: "set" })>;
-    },
+    // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
+    upload: (file: File, data: DrawingInput, folder?: string) =>
+      uploadFile<Drawing | (DrawingSet & { kind: "set" })>(file, "drawing", { data: JSON.stringify(data), folder }),
   },
   drawingSets: {
     list: () => request<DrawingSet[]>("/drawing-sets"),
     get: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}`),
-    upload: async (file: File, links: { assetTypeIds?: string[]; assetIds?: string[] }) => {
-      const form = new FormData();
-      form.append("data", JSON.stringify(links));
-      form.append("file", file);
-      const res = await fetch(`${BASE}/drawing-sets/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new ApiError(res.status, res.statusText, body);
-      }
-      return res.json() as Promise<DrawingSetDetail>;
-    },
+    upload: (file: File, links: { assetTypeIds?: string[]; assetIds?: string[] }, onProgress?: (fraction: number) => void) =>
+      uploadFile<DrawingSetDetail>(file, "drawing-set", { data: JSON.stringify(links) }, onProgress),
     update: (
       id: string,
       data: {
@@ -428,18 +375,5 @@ export const api = {
     ) => request<DrawingSetDetail>(`/drawing-sets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     renameWithAi: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}/rename-with-ai`, { method: "POST" }),
     remove: (id: string) => request<void>(`/drawing-sets/${id}`, { method: "DELETE" }),
-  },
-  upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
-    const form = new FormData();
-    form.append("file", file);
-    if (opts.assetId) form.append("assetId", opts.assetId);
-    if (opts.latitude !== undefined) form.append("latitude", String(opts.latitude));
-    if (opts.longitude !== undefined) form.append("longitude", String(opts.longitude));
-    const res = await fetch(`${BASE}/upload`, { method: "POST", body: form });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new ApiError(res.status, res.statusText, body);
-    }
-    return res.json() as Promise<MediaItem>;
   },
 };

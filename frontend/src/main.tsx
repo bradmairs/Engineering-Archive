@@ -20,7 +20,11 @@ function onRequestError(err: unknown) {
 const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: onRequestError }),
   defaultOptions: {
+    // React Query otherwise holds requests back while the browser thinks it's offline, which looks like "signed out" here
+    // and is often wrong on a home network with no internet.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
       staleTime: 15_000,
       // Trying again only helps when the server or network hiccuped, not when the answer was "no".
       retry: (count, err) => count < 1 && !(err instanceof ApiError && err.status < 500),

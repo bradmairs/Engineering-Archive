@@ -1,21 +1,14 @@
 import type { FastifyInstance } from "fastify";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { prisma } from "../db.js";
 import { aiEnabled } from "../services/aiDocuments.js";
 import { logAction } from "../services/audit.js";
-import { type DrawingData, InvalidDrawing, parseDrawing, titleFromFileName, toPrisma } from "../services/drawingInput.js";
+import { type DrawingData, InvalidDrawing, parseDrawing, toPrisma } from "../services/drawingInput.js";
 import { DRAWING_INCLUDE } from "../services/drawingQuery.js";
-import { queueSetProcessing, queueSetRenameWithAi, syncSetFiles } from "../services/drawingSets.js";
-import { fileDocumentData } from "../services/fileIngest.js";
+import { queueSetRenameWithAi, syncSetFiles } from "../services/drawingSets.js";
 import { hideTrashedSetFiles } from "../services/liveFile.js";
 import { OrganizeError } from "../services/fileOrganize.js";
 import { receiveFileUpload, UploadError } from "../services/fileUpload.js";
-
-const SET_DETAIL = {
-  file: { select: { id: true, fileName: true, relPath: true, fileSize: true, deletedAt: true } },
-  drawings: { include: DRAWING_INCLUDE, orderBy: { sheetNumber: "asc" as const } },
-};
+import { saveDrawingSet, SET_DETAIL } from "../services/saveUpload.js";
 
 export default async function drawingSetRoutes(app: FastifyInstance) {
   app.get("/api/drawing-sets", async () =>
@@ -45,28 +38,7 @@ export default async function drawingSetRoutes(app: FastifyInstance) {
       if (err instanceof UploadError) return reply.code(err.statusCode).send({ error: err.message });
       throw err;
     }
-    const { fields, saved } = upload;
-    const discard = (code: number, error: string) => fs.rm(saved.absPath, { force: true }).then(() => reply.code(code).send({ error }));
-
-    if (path.extname(saved.relPath).toLowerCase() !== ".pdf") return discard(400, "A drawing set must be a PDF");
-    let links: DrawingData;
-    try {
-      const body = fields.data ? JSON.parse(fields.data) : {};
-      links = await parseDrawing({ assetTypeIds: body.assetTypeIds ?? [], assetIds: body.assetIds ?? [] }, { creating: false });
-    } catch (err) {
-      return discard(400, err instanceof InvalidDrawing ? err.message : "data must be JSON");
-    }
-
-    const fileData = await fileDocumentData(saved.absPath, saved.relPath, await fs.stat(saved.absPath));
-    const file = await prisma.fileDocument.create({
-      data: { relPath: saved.relPath, ...fileData, category: "drawing set", needsReview: false },
-    });
-    const set = await prisma.drawingSet.create({
-      data: { name: titleFromFileName(file.fileName), file: { connect: { id: file.id } } },
-      include: SET_DETAIL,
-    });
-    await logAction(req, "drawing-set.upload", "DrawingSet", set.id, { relPath: file.relPath, ai: aiEnabled() });
-    void queueSetProcessing(set.id, { assetTypeIds: links.assetTypeIds ?? [], assetIds: links.assetIds ?? [] });
+    const set = await saveDrawingSet(req, upload);
     return reply.code(202).send(set);
   });
 

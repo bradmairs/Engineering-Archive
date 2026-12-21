@@ -38,6 +38,8 @@ services:
       OCR_ENABLED: "${OCR_ENABLED:-false}"
       OCR_MAX_PDF_PAGES: "${OCR_MAX_PDF_PAGES:-3}"
       TRASH_RETENTION_DAYS: "${TRASH_RETENTION_DAYS:-30}"
+      # Largest file the web app uploads, in MB.
+      UPLOAD_MAX_MB: "${UPLOAD_MAX_MB:-10240}"
       # Nightly database backups, by default into "Siris Archive Backups" on
       # the files volume. See Backup & disaster recovery in the README.
       BACKUP_ENABLED: "${BACKUP_ENABLED:-true}"

@@ -6,7 +6,7 @@ import { formatBytes } from "../lib/format";
 
 const INPUT = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
 
-type Status = { state: "waiting" } | { state: "uploading" } | { state: "done"; relPath: string } | { state: "failed"; error: string };
+type Status = { state: "waiting" } | { state: "uploading"; progress: number } | { state: "done"; relPath: string } | { state: "failed"; error: string };
 
 /** Uploads drawings, PDFs, spreadsheets and other documents into the files volume. */
 export default function FileUploadForm() {
@@ -36,14 +36,14 @@ export default function FileUploadForm() {
     setRunning(true);
     for (let i = 0; i < files.length; i++) {
       if (statuses[i]?.state === "done") continue;
-      setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading" } : st)));
+      setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading", progress: 0 } : st)));
       try {
         const doc = await api.files.upload(files[i], {
           folder: folder.trim() || undefined,
           assetId: assetId || undefined,
           category: category || undefined,
           description: description.trim() || undefined,
-        });
+        }, (progress) => setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading", progress } : st))));
         setStatuses((s) => s.map((st, j) => (j === i ? { state: "done", relPath: doc.relPath } : st)));
       } catch (err) {
         const error = apiErrorMessage(err, "Upload failed");
@@ -66,7 +66,7 @@ export default function FileUploadForm() {
         <label className="mb-1 block text-xs font-medium text-slate-500">Files</label>
         <input ref={inputRef} type="file" multiple onChange={pick} disabled={running} className="w-full text-sm" />
         <p className="mt-1 text-xs text-slate-500">
-          Drawings, PDFs, spreadsheets, documents — up to 100 MB each. Photos and videos use the other tab.
+          Drawings, PDFs, spreadsheets, documents of any size. A dropped connection carries on where it stopped. Photos and videos use the other tab.
         </p>
       </div>
 
@@ -90,7 +90,7 @@ export default function FileUploadForm() {
                   title={st?.state === "done" ? st.relPath : undefined}
                 >
                   {st?.state === "uploading"
-                    ? "Uploading…"
+                    ? st.progress < 1 ? `${Math.round(st.progress * 100)}%` : "Saving…"
                     : st?.state === "done"
                       ? "Uploaded"
                       : st?.state === "failed"

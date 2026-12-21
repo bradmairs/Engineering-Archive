@@ -182,7 +182,7 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
         {fileChoice === "upload" && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={LABEL}>File (PDF, image, DWG… up to 100 MB)</label>
+              <label className={LABEL}>File (PDF, DWG…)</label>
               <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="w-full text-sm" />
             </div>
             <div>

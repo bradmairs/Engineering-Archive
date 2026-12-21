@@ -13,16 +13,19 @@ export async function housekeeping(): Promise<void> {
   await prisma.twoFactorChallenge.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
   await prisma.scanRun.deleteMany({ where: { status: { not: "RUNNING" }, startedAt: { lt: new Date(now - SCAN_HISTORY_DAYS * DAY_MS) } } });
 
-  const leftovers: [string, RegExp][] = [
-    [path.join(config.mediaRoot, ".incoming"), /\.part$/],
-    [config.dataDir, /^backup-[0-9a-f-]{36}\.db$/],
+  const leftovers: [string, RegExp, number][] = [
+    // Unfinished uploads can be picked up again for a week.
+    [path.join(config.mediaRoot, ".incoming"), /\.part$/, 7],
+    [path.join(config.filesRoot, ".incoming"), /\.part$/, 7],
+    [path.join(config.dataDir, "uploads"), /\.(json|tmp)$/, 7],
+    [config.dataDir, /^backup-[0-9a-f-]{36}\.db$/, 1],
   ];
-  for (const [dir, pattern] of leftovers) {
+  for (const [dir, pattern, days] of leftovers) {
     for (const name of await fs.readdir(dir).catch(() => [] as string[])) {
       if (!pattern.test(name)) continue;
       const abs = path.join(dir, name);
       const stat = await fs.stat(abs).catch(() => null);
-      if (stat && now - stat.mtimeMs > DAY_MS) await fs.rm(abs, { force: true });
+      if (stat && now - stat.mtimeMs > days * DAY_MS) await fs.rm(abs, { force: true });
     }
   }
 }

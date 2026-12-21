@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.5.0** ([release notes](docs/releases/2.5.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.6.0** ([release notes](docs/releases/2.6.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -207,14 +207,24 @@ particular asset type.
 
 ### Mobile upload
 
-The **Upload** page lets you capture or pick photos/videos straight from
-your phone's browser (`capture="environment"` opens the camera directly on
-mobile) and push them into the archive over your normal login — no need to
-plug in the phone and wait for the next scan. "Attach my current location"
-uses the browser's Geolocation API so GPS-based auto-sorting still applies
-even though there's no EXIF GPS tag from typical browser camera captures.
-Files land under `MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up
-front or leave it for the Review queue.
+The **Upload** page takes photos and videos straight from your phone or
+computer: the camera or your photo library. They land under
+`MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up front or leave it for
+Media Review. "Attach my current location" adds GPS for photos without it, so
+auto-sorting still works.
+
+Uploads go up in pieces, so size isn't limited by one request (`UPLOAD_MAX_MB`,
+10 GB by default). After a dropped connection, a reload or a server restart
+they carry on from where they stopped.
+
+**No signal on site?** Photos wait on the device and upload by themselves when
+there's a connection and the archive is open. A strip under the menu shows how
+many are waiting.
+
+- Opening the app with no signal needs HTTPS (browsers require it), and one
+  visit beforehand while connected. Add it to your home screen: iPhones may
+  clear waiting photos of a site you only visit in Safari.
+- Until they upload, the device has the only copy.
 
 ### Uploading files
 
@@ -233,7 +243,7 @@ Files are indexed exactly as a scan would index them (checksum, OCR when
 enabled, folder-name asset matching). Choosing an asset marks them reviewed;
 otherwise they wait in File Review like scanned files. A file with the same
 name already in that folder is never overwritten — the upload gets a `-2`
-suffix. Up to 100 MB per file; photos/videos go through the other tab.
+suffix. Photos/videos go through the other tab. Large files resume the same way.
 
 ### Site visit reports
 
@@ -952,6 +962,7 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | `true` only if always HTTPS; `auto` if both HTTPS and plain-HTTP LAN access |
+| `UPLOAD_MAX_MB`               | `10240`                       | Largest file the web app uploads, in MB (the ingest API stays at 100 MB) |
 | `BACKUP_ENABLED` / `BACKUP_HOUR` / `BACKUP_KEEP` | `true` / `2` / `30` | Nightly backup: on or off, the hour to run after, how many to keep |
 | `BACKUP_DIR`                  | `<FILES_ROOT>/Siris Archive Backups` | Where backups go                                  |
 | `ALERT_NTFY_URL` / `ALERT_NTFY_TOKEN` | (unset)               | ntfy topic for phone alerts, and its access token if private |

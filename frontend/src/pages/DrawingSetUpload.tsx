@@ -5,7 +5,7 @@ import { api, apiErrorMessage } from "../api/client";
 import AssetLinkPicker from "../components/AssetLinkPicker";
 import { formatBytes } from "../lib/format";
 
-type Status = { state: "waiting" } | { state: "uploading" } | { state: "done"; setId: string } | { state: "failed"; error: string };
+type Status = { state: "waiting" } | { state: "uploading"; progress: number } | { state: "done"; setId: string } | { state: "failed"; error: string };
 
 /** Uploads one or more drawing-set PDFs; each is split into sheets and named in the background. */
 export default function DrawingSetUpload() {
@@ -28,9 +28,11 @@ export default function DrawingSetUpload() {
     const done: string[] = [];
     for (let i = 0; i < files.length; i++) {
       if (statuses[i]?.state === "done") continue;
-      setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading" } : st)));
+      setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading", progress: 0 } : st)));
       try {
-        const set = await api.drawingSets.upload(files[i], { assetTypeIds: links.typeIds, assetIds: links.assetIds });
+        const set = await api.drawingSets.upload(files[i], { assetTypeIds: links.typeIds, assetIds: links.assetIds }, (progress) =>
+          setStatuses((s) => s.map((st, j) => (j === i ? { state: "uploading", progress } : st))),
+        );
         done.push(set.id);
         setStatuses((s) => s.map((st, j) => (j === i ? { state: "done", setId: set.id } : st)));
       } catch (err) {
@@ -73,7 +75,7 @@ export default function DrawingSetUpload() {
                   <span className="min-w-0 truncate">
                     {f.name} <span className="text-xs text-slate-400">{formatBytes(f.size)}</span>
                   </span>
-                  {st?.state === "uploading" && <span className="text-xs text-slate-500">Uploading…</span>}
+                  {st?.state === "uploading" && <span className="text-xs text-slate-500">{st.progress < 1 ? `${Math.round(st.progress * 100)}%` : "Saving…"}</span>}
                   {st?.state === "failed" && <span className="text-xs text-red-600 dark:text-red-400">{st.error}</span>}
                   {st?.state === "done" && (
                     <Link to={`/drawings/sets/${st.setId}`} className="text-xs text-brand-600 hover:underline">
