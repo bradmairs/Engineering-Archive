@@ -1,6 +1,6 @@
 {
   "name": "engineering-archive-backend",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,17 +17,18 @@
     "@fastify/cors": "^9.0.1",
     "@fastify/multipart": "^8.3.0",
     "@fastify/rate-limit": "^9.1.0",
-    "@fastify/static": "^7.0.4",
     "@prisma/client": "^5.20.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "archiver": "^7.0.1",
     "exifr": "^7.1.3",
     "fastify": "^4.28.1",
     "fflate": "^0.8.3",
+    "heic-decode": "^2.1.0",
     "offline-geocode-city": "^1.0.2",
     "pdfkit": "^0.15.2",
     "pino-pretty": "^11.2.2",
     "prisma": "^5.20.0",
+    "s2-geometry": "^1.2.10",
     "sharp": "^0.33.5",
     "tesseract.js": "^7.0.0"
   },

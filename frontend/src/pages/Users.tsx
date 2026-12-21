@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import type { Role } from "../api/types";
 import { formatDateTime } from "../lib/format";
 
@@ -30,13 +30,13 @@ export default function Users() {
   const removeUser = useMutation({
     mutationFn: (id: string) => api.users.remove(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const updateRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) => api.users.updateRole(id, role),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   function submit(e: FormEvent) {

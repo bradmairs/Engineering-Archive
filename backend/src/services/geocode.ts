@@ -1,6 +1,6 @@
-import { getNearestCity } from "offline-geocode-city";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { nearestCity } from "./nearestCity.js";
 
 // Round coordinates to ~11m precision so nearby shots reuse the same lookup.
 const ROUND_PRECISION = 4;
@@ -12,10 +12,15 @@ function round(value: number): number {
 let lastRequestAt = 0;
 const MIN_INTERVAL_MS = 1100; // stay under Nominatim's 1 req/sec usage policy
 
+const REQUEST_TIMEOUT_MS = 10_000;
+const OFFLINE_PAUSE_MS = 10 * 60_000;
+let offlineUntil = 0; // after a failed connection, skip straight to the offline lookup for a while
+
 async function throttle() {
-  const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  lastRequestAt = Date.now();
+  // The slot is claimed before waiting, so lookups at the same moment queue up instead of going together.
+  const slot = Math.max(Date.now(), lastRequestAt + MIN_INTERVAL_MS);
+  lastRequestAt = slot;
+  if (slot > Date.now()) await new Promise((resolve) => setTimeout(resolve, slot - Date.now()));
 }
 
 export interface GeocodeResult {
@@ -31,11 +36,11 @@ export interface GeocodeResult {
  */
 function offlineReverseGeocode(lat: number, lon: number): GeocodeResult | null {
   try {
-    const city = getNearestCity(lat, lon);
+    const city = nearestCity(lat, lon);
     if (!city) return null;
     return {
-      locationName: city.cityName,
-      address: `${city.cityName}, ${city.countryName} (approximate — offline lookup)`,
+      locationName: city.name,
+      address: `${city.name}, ${city.country} (approximate — offline lookup)`,
     };
   } catch {
     return null;
@@ -58,6 +63,8 @@ export async function reverseGeocode(
     return { locationName: cached.locationName, address: cached.address };
   }
 
+  if (Date.now() < offlineUntil) return offlineReverseGeocode(lat, lon);
+
   try {
     await throttle();
     const url = new URL(config.geocodeEndpoint);
@@ -67,6 +74,7 @@ export async function reverseGeocode(
 
     const res = await fetch(url, {
       headers: { "User-Agent": config.geocodeUserAgent },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) return offlineReverseGeocode(lat, lon);
 
@@ -96,6 +104,7 @@ export async function reverseGeocode(
     return result;
   } catch {
     // Nominatim unreachable (offline server, DNS failure, timeout, etc.)
+    offlineUntil = Date.now() + OFFLINE_PAUSE_MS;
     return offlineReverseGeocode(lat, lon);
   }
 }

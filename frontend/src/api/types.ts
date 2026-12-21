@@ -215,8 +215,6 @@ export interface MediaGeoItem {
   gpsLon: number;
   capturedAt: string | null;
   locationName: string | null;
-  thumbnailPath: string | null;
-  assetId: string | null;
   asset: { id: string; name: string } | null;
 }
 

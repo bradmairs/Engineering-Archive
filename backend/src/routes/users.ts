@@ -21,8 +21,8 @@ export default async function userRoutes(app: FastifyInstance) {
   app.post<{ Body: { username?: string; password?: string; role?: string } }>(
     "/api/users",
     async (req, reply) => {
-      const username = req.body?.username?.trim();
-      const { password } = req.body ?? {};
+      const username = typeof req.body.username === "string" ? req.body.username.trim() : "";
+      const password = typeof req.body.password === "string" ? req.body.password : "";
       // Default to the least-privileged role — an admin who wants a peer
       // admin has to say so explicitly.
       const role = req.body?.role ?? "viewer";

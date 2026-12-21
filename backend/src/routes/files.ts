@@ -1,5 +1,3 @@
-import { createReadStream } from "node:fs";
-import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
@@ -10,8 +8,12 @@ import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fi
 import { suggestDocumentName } from "../services/fileNameSuggest.js";
 import { extractOcrText } from "../services/ocr.js";
 import { toCsv } from "../utils/csv.js";
+import { deleteFromVolume } from "../services/trash.js";
 import { mimeForExt } from "../utils/mime.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
+import { parsePaging } from "../utils/paging.js";
+import { sendDiskFile } from "../utils/sendFile.js";
+import { checkAssetId } from "../utils/validate.js";
 
 const INLINE_SAFE_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"]);
 
@@ -39,21 +41,21 @@ function buildFileWhere(query: ListQuery): Record<string, unknown> {
 export default async function fileRoutes(app: FastifyInstance) {
   app.get<{ Querystring: ListQuery }>("/api/files", async (req) => {
     const where = buildFileWhere(req.query);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 60)));
+    const { page, pageSize, skip, take } = parsePaging(req.query, 60);
 
     const [items, total] = await Promise.all([
       prisma.fileDocument.findMany({
         where,
-        orderBy: { modifiedAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        orderBy: [{ modifiedAt: "desc" }, { id: "asc" }],
+        skip,
+        take,
         include: { asset: true },
       }),
       prisma.fileDocument.count({ where }),
     ]);
 
-    return { items, total, page, pageSize };
+    // The list only shows the start of the recognised text; the whole of it can be megabytes per page.
+    return { items: items.map((f) => ({ ...f, ocrText: f.ocrText?.slice(0, 200) ?? null })), total, page, pageSize };
   });
 
   /** Exports the same filtered list as GET /api/files, in full (no pagination), as CSV. */
@@ -96,7 +98,8 @@ export default async function fileRoutes(app: FastifyInstance) {
     const existing = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!existing) return reply.code(404).send({ error: "not found" });
     // Whitelist — the body must never be able to set relPath/checksum/etc.
-    const { assetId, revisionLabel, needsReview } = req.body ?? {};
+    const assetId = await checkAssetId(req.body.assetId);
+    const { revisionLabel, needsReview } = req.body;
     const tidy = (v: string | null | undefined) => (typeof v === "string" ? v.trim() || null : v);
     const category = tidy(req.body?.category);
     const description = tidy(req.body?.description);
@@ -250,15 +253,7 @@ export default async function fileRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string } }>("/api/files/:id", async (req, reply) => {
     const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send({ error: "not found" });
-    try {
-      await fs.unlink(path.join(config.filesRoot, item.relPath));
-    } catch (err) {
-      // Already gone is fine (row is stale); anything else (permissions, NAS
-      // offline) must not silently drop the row while the file is still there.
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        return reply.code(500).send({ error: `Couldn't delete the file: ${(err as Error).message}` });
-      }
-    }
+    await deleteFromVolume(config.filesRoot, item.relPath);
     await prisma.fileDocument.updateMany({ where: { revisionOfId: item.id }, data: { revisionOfId: null } });
     await prisma.fileDocument.delete({ where: { id: item.id } });
     await logAction(req, "file.delete", "FileDocument", item.id, { relPath: item.relPath });
@@ -293,6 +288,16 @@ export default async function fileRoutes(app: FastifyInstance) {
       const target = await prisma.fileDocument.findUnique({ where: { id: req.body.rootId } });
       if (!target) return reply.code(404).send({ error: "target document not found" });
       const rootId = target.revisionOfId ?? target.id;
+      if (rootId === doc.id) {
+        // Making the group's root a revision of one of its own revisions: that one becomes the root instead.
+        const [, , updated] = await prisma.$transaction([
+          prisma.fileDocument.update({ where: { id: target.id }, data: { revisionOfId: null } }),
+          prisma.fileDocument.updateMany({ where: { revisionOfId: doc.id, id: { not: target.id } }, data: { revisionOfId: target.id } }),
+          prisma.fileDocument.update({ where: { id: doc.id }, data: { revisionOfId: target.id } }),
+        ]);
+        await logAction(req, "file.link-revision", "FileDocument", doc.id, { fileName: doc.fileName, rootId: target.id });
+        return updated;
+      }
 
       // This doc may already be a root with revisions of its own — reparent
       // those onto the new root too, so the group stays flat.
@@ -344,8 +349,9 @@ export default async function fileRoutes(app: FastifyInstance) {
     const abs = path.join(config.filesRoot, item.relPath);
     const mime = mimeForExt(path.extname(item.relPath));
     const inline = req.query.inline === "1" && INLINE_SAFE_MIME.has(mime.toLowerCase());
-    reply.header("Content-Type", mime);
-    reply.header("Content-Disposition", contentDisposition(inline ? "inline" : "attachment", item.fileName));
-    return reply.send(createReadStream(abs));
+    return sendDiskFile(req, reply, abs, {
+      contentType: mime,
+      disposition: contentDisposition(inline ? "inline" : "attachment", item.fileName),
+    });
   });
 }

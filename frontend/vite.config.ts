@@ -6,6 +6,8 @@ import pkg from "./package.json";
 export default defineConfig({
   // The app's version (Section.Feature.Fix, kept in step with /VERSION by scripts/bump-version.sh), shown in the nav.
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  // Not the default "assets": that is also the app's own /assets/<id> pages, and nginx treats this folder as files only.
+  build: { assetsDir: "static" },
   plugins: [
     react(),
     VitePWA({

@@ -28,6 +28,7 @@ export default {
           "BlinkMacSystemFont",
           "SF Pro Display",
           "SF Pro Text",
+          "Inter Variable",
           "Inter",
           "Segoe UI",
           "Roboto",

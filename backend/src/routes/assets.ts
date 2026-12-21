@@ -1,4 +1,4 @@
-import archiver from "archiver";
+import archiver, { type EntryData } from "archiver";
 import type { FastifyInstance } from "fastify";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { inspectionsDue } from "../services/inspections.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
+import { parseCoordinate } from "../utils/validate.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 
 async function exists(absPath: string): Promise<boolean> {
@@ -49,6 +50,25 @@ interface AssetBody {
   parentId?: string | null;
   inspectionIntervalDays?: number | null;
   serviceAreaGeoJson?: string | null;
+}
+
+// Assets in the trash stay linked (restoring one puts it back in place) but aren't shown.
+const ASSET_DETAIL_INCLUDE = { assetType: true, parent: true, children: { where: { deletedAt: null } } } as const;
+
+function withoutTrashedParent<T extends { parent: { deletedAt: Date | null } | null }>(asset: T): T {
+  return asset.parent?.deletedAt ? { ...asset, parent: null } : asset;
+}
+
+/** Whether nesting `assetId` under `parentId` would make a loop (the parent is already somewhere beneath it). */
+async function wouldLoop(assetId: string, parentId: string): Promise<boolean> {
+  let cursor: string | null = parentId;
+  const seen = new Set<string>();
+  while (cursor && !seen.has(cursor)) {
+    if (cursor === assetId) return true;
+    seen.add(cursor);
+    cursor = (await prisma.asset.findUnique({ where: { id: cursor }, select: { parentId: true } }))?.parentId ?? null;
+  }
+  return false;
 }
 
 const EDITABLE_ASSET_FIELDS = [
@@ -122,14 +142,7 @@ async function parseAssetPatch(assetId: string, body: Record<string, unknown>): 
       const parent =
         typeof body.parentId === "string" ? await prisma.asset.findUnique({ where: { id: body.parentId } }) : null;
       if (!parent || parent.deletedAt) throw new Error("parentId doesn't match an asset");
-      // Walk up from the proposed parent: reaching this asset means the move would create a loop.
-      let cursor: string | null = parent.parentId;
-      const seen = new Set<string>([parent.id]);
-      while (cursor && !seen.has(cursor)) {
-        if (cursor === assetId) throw new Error("that parent is already nested under this asset");
-        seen.add(cursor);
-        cursor = (await prisma.asset.findUnique({ where: { id: cursor }, select: { parentId: true } }))?.parentId ?? null;
-      }
+      if (await wouldLoop(assetId, parent.id)) throw new Error("that parent is already nested under this asset");
       data.parentId = parent.id;
     }
   }
@@ -170,7 +183,7 @@ export default async function assetRoutes(app: FastifyInstance) {
       where: { deletedAt: null, ...(assetTypeId ? { assetTypeId } : {}) },
       include: {
         assetType: true,
-        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true, children: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: true, children: { where: { deletedAt: null } } } },
       },
       orderBy: { name: "asc" },
     });
@@ -222,11 +235,18 @@ export default async function assetRoutes(app: FastifyInstance) {
         if (!assetTypeId) warnings.push(`Row ${i + 2} (${name}): asset type "${row.type}" not found, left unset`);
       }
 
+      const coordinateCell = (key: "lat" | "lon", limit: number) => {
+        const parsed = parseCoordinate(row[key]?.trim(), key, limit);
+        if (parsed.ok) return parsed.value;
+        warnings.push(`Row ${i + 2} (${name}): ${parsed.error}, left unset`);
+        return undefined;
+      };
+
       const data = {
         assetTypeId,
         description: row.description?.trim() || undefined,
-        lat: row.lat?.trim() ? Number(row.lat) : undefined,
-        lon: row.lon?.trim() ? Number(row.lon) : undefined,
+        lat: coordinateCell("lat", 90),
+        lon: coordinateCell("lon", 180),
         address: row.address?.trim() || undefined,
       };
 
@@ -257,6 +277,10 @@ export default async function assetRoutes(app: FastifyInstance) {
       }
       if (parent.id === asset.id) {
         warnings.push(`Row ${i + 2} (${name}): can't be its own parent, left unset`);
+        continue;
+      }
+      if (await wouldLoop(asset.id, parent.id)) {
+        warnings.push(`Row ${i + 2} (${name}): parent "${parentName}" is already nested under it, left unset`);
         continue;
       }
       await prisma.asset.update({ where: { id: asset.id }, data: { parentId: parent.id } });
@@ -301,10 +325,10 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/assets/:id", async (req, reply) => {
     const asset = await prisma.asset.findUnique({
       where: { id: req.params.id },
-      include: { assetType: true, parent: true, children: true },
+      include: ASSET_DETAIL_INCLUDE,
     });
     if (!asset || asset.deletedAt) return reply.code(404).send({ error: "not found" });
-    return asset;
+    return withoutTrashedParent(asset);
   });
 
   app.post<{ Body: Record<string, unknown> }>("/api/assets", async (req, reply) => {
@@ -341,12 +365,12 @@ export default async function assetRoutes(app: FastifyInstance) {
       const updated = await prisma.asset.update({
         where: { id: asset.id },
         data,
-        include: { assetType: true, parent: true, children: true },
+        include: ASSET_DETAIL_INCLUDE,
       });
       if (Object.keys(changes).length) {
         await logAction(req, "asset.update", "Asset", asset.id, { name: updated.name, changes });
       }
-      return updated;
+      return withoutTrashedParent(updated);
     },
   );
 
@@ -388,9 +412,13 @@ export default async function assetRoutes(app: FastifyInstance) {
     reply.header("Content-Type", "application/zip");
     reply.header("Content-Disposition", contentDisposition("attachment", zipName));
 
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = archiver("zip", { zlib: { level: 6 } });
     archive.on("warning", (err) => req.log.warn(err));
     archive.on("error", (err) => req.log.error(err));
+    // Stop reading files off the NAS once the download is cancelled.
+    reply.raw.on("close", () => {
+      if (!reply.raw.writableFinished) archive.abort();
+    });
     reply.send(archive);
 
     // Skip anything missing on disk (moved/deleted since the last scan)
@@ -399,7 +427,7 @@ export default async function assetRoutes(app: FastifyInstance) {
     for (const item of asset.mediaItems) {
       const abs = path.join(config.mediaRoot, item.relPath);
       if (await exists(abs)) {
-        archive.file(abs, { name: `media/${uniqueEntryName(usedMediaNames, item.fileName)}` });
+        archive.file(abs, { name: `media/${uniqueEntryName(usedMediaNames, item.fileName)}`, store: true } as EntryData & { store: boolean });
       }
     }
     const usedFileNames = new Set<string>();
@@ -420,7 +448,20 @@ export default async function assetRoutes(app: FastifyInstance) {
   app.post<{ Body: { key: string; label: string; icon?: string; color?: string } }>(
     "/api/asset-types",
     async (req, reply) => {
-      const assetType = await prisma.assetType.create({ data: req.body });
+      const label = typeof req.body.label === "string" ? req.body.label.trim() : "";
+      if (!label) return reply.code(400).send({ error: "label can't be empty" });
+      const rawKey = typeof req.body.key === "string" && req.body.key.trim() ? req.body.key.trim() : label;
+      const key = rawKey.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || `type-${Date.now()}`;
+      const color = req.body.color ?? null;
+      if (color !== null && (typeof color !== "string" || !HEX_COLOR.test(color))) {
+        return reply.code(400).send({ error: "color must be a hex color like #1d4ed8" });
+      }
+      const icon = typeof req.body.icon === "string" ? req.body.icon : null;
+      if (await prisma.assetType.findUnique({ where: { key } })) {
+        return reply.code(409).send({ error: "There's already an asset type with that name" });
+      }
+      const assetType = await prisma.assetType.create({ data: { key, label, icon, color } });
+      await logAction(req, "asset-type.create", "AssetType", assetType.id, { label });
       return reply.code(201).send(assetType);
     },
   );

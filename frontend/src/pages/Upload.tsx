@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ChangeEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import FileUploadForm from "../components/FileUploadForm";
 
 interface QueuedFile {
@@ -61,6 +61,7 @@ function MediaUpload() {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [uploadedCount, setUploadedCount] = useState(0);
+  const [total, setTotal] = useState(0);
 
   function pickFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -91,19 +92,22 @@ function MediaUpload() {
   const uploadAll = useMutation({
     mutationFn: async () => {
       let count = 0;
-      for (const { file } of queue) {
-        await api.upload(file, {
+      setUploadedCount(0);
+      setTotal(queue.length);
+      for (const item of queue) {
+        await api.upload(item.file, {
           assetId: assetId || undefined,
           latitude: coords?.lat,
           longitude: coords?.lon,
         });
         count++;
         setUploadedCount(count);
+        // Off the list as soon as it's in, so trying again after a failure doesn't upload it twice.
+        URL.revokeObjectURL(item.previewUrl);
+        setQueue((q) => q.filter((other) => other !== item));
       }
     },
     onSuccess: () => {
-      queue.forEach((q) => URL.revokeObjectURL(q.previewUrl));
-      setQueue([]);
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
@@ -123,7 +127,6 @@ function MediaUpload() {
             ref={fileInputRef}
             type="file"
             accept="image/*,video/*"
-            capture="environment"
             multiple
             onChange={pickFiles}
             className="w-full text-sm"
@@ -185,12 +188,14 @@ function MediaUpload() {
           className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
         >
           {uploadAll.isPending
-            ? `Uploading… (${uploadedCount}/${queue.length})`
+            ? `Uploading… (${uploadedCount}/${total})`
             : `Upload ${queue.length || ""} ${queue.length === 1 ? "file" : "files"}`.trim()}
         </button>
 
         {uploadAll.isError && (
-          <p className="text-sm text-red-600 dark:text-red-400">Something went wrong — please try again.</p>
+          <p className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(uploadAll.error, "The upload didn't go through.")}{" "}
+            {uploadedCount > 0 && `${uploadedCount} of ${total} uploaded; the ones still listed haven't been. `}
+            Try again to send the rest.</p>
         )}
         {uploadAll.isSuccess && (
           <p className="text-sm text-green-700 dark:text-green-400">

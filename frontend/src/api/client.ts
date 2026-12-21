@@ -41,6 +41,17 @@ import type {
 
 const BASE = "/api";
 
+/** A failed request, with its status so callers can tell "not signed in" from "server unreachable". */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    statusText: string,
+    body: string,
+  ) {
+    super(`${status} ${statusText}: ${body}`);
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // Fastify's JSON body parser rejects a request declaring
   // Content-Type: application/json with an empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
@@ -49,7 +60,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`${res.status} ${res.statusText}: ${body}`);
+    throw new ApiError(res.status, res.statusText, body);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -137,6 +148,8 @@ export const api = {
     ) => request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
     originalUrl: (id: string) => `${BASE}/media/${id}/original`,
+    /** A photo any browser can show: HEIC and TIFF arrive as JPEG. */
+    previewUrl: (id: string) => `${BASE}/media/${id}/preview`,
     duplicates: () => request<DuplicatesResponse>("/media/duplicates"),
     geo: (params: { assetId?: string } = {}) =>
       request<{ items: MediaGeoItem[] }>(`/media/geo${qs(params)}`),
@@ -174,7 +187,7 @@ export const api = {
       const res = await fetch(`${BASE}/assets/import.csv`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+        throw new ApiError(res.status, res.statusText, body);
       }
       return res.json() as Promise<CsvImportResult>;
     },
@@ -252,7 +265,7 @@ export const api = {
       const res = await fetch(`${BASE}/files/upload`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+        throw new ApiError(res.status, res.statusText, body);
       }
       return res.json() as Promise<FileDocument>;
     },
@@ -299,8 +312,8 @@ export const api = {
   },
 
   scan: {
-    trigger: (target: "MEDIA" | "FILES") =>
-      request<{ id: string }>("/scan", { method: "POST", body: JSON.stringify({ target }) }),
+    trigger: (target: "MEDIA" | "FILES", allowMassRemoval = false) =>
+      request<{ id: string }>("/scan", { method: "POST", body: JSON.stringify({ target, allowMassRemoval }) }),
     recent: () => request<ScanRun[]>("/scan"),
     get: (id: string) => request<ScanRun>(`/scan/${id}`),
   },
@@ -367,7 +380,7 @@ export const api = {
       const res = await fetch(`${BASE}/drawings/upload`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+        throw new ApiError(res.status, res.statusText, body);
       }
       // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
       return res.json() as Promise<Drawing | (DrawingSet & { kind: "set" })>;
@@ -383,7 +396,7 @@ export const api = {
       const res = await fetch(`${BASE}/drawing-sets/upload`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+        throw new ApiError(res.status, res.statusText, body);
       }
       return res.json() as Promise<DrawingSetDetail>;
     },
@@ -410,7 +423,7 @@ export const api = {
     const res = await fetch(`${BASE}/upload`, { method: "POST", body: form });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      throw new Error(`${res.status} ${res.statusText}: ${body}`);
+      throw new ApiError(res.status, res.statusText, body);
     }
     return res.json() as Promise<MediaItem>;
   },

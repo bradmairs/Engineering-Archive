@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import type { MediaItem } from "../api/types";
 import { formatDate, formatDateTime } from "../lib/format";
 
@@ -41,6 +41,7 @@ export default function Review() {
   const confirm = useMutation({
     mutationFn: () =>
       api.media.update(current!.id, { assetId: selectedAssetId || null, needsReview: false }),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "Couldn't save that. Please try again.")),
     onSuccess: () => {
       setQueue((q) => q!.slice(1));
       queryClient.invalidateQueries({ queryKey: ["stats"] });
@@ -54,6 +55,7 @@ export default function Review() {
 
   const deleteItem = useMutation({
     mutationFn: () => api.media.remove(current!.id),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "Couldn't delete it. Please try again.")),
     onSuccess: () => {
       setQueue((q) => q!.slice(1));
       queryClient.invalidateQueries({ queryKey: ["stats"] });
@@ -70,7 +72,7 @@ export default function Review() {
       setQueue((q) => q!.map((item, i) => (i === 0 ? updated : item)));
       queryClient.invalidateQueries({ queryKey: ["media"] });
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const [customName, setCustomName] = useState("");
@@ -81,7 +83,7 @@ export default function Review() {
       queryClient.invalidateQueries({ queryKey: ["media"] });
       setCustomName("");
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const createAsset = useMutation({
@@ -101,7 +103,7 @@ export default function Review() {
       setNewAssetName("");
       setNewAssetTypeId("");
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   function deleteCurrent() {
@@ -179,7 +181,7 @@ export default function Review() {
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-black dark:border-slate-800">
             {current.kind === "PHOTO" ? (
               <img
-                src={api.media.originalUrl(current.id)}
+                src={api.media.previewUrl(current.id)}
                 alt={current.fileName}
                 className="mx-auto max-h-[70vh]"
               />

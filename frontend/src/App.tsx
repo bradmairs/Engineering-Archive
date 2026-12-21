@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
-import { api } from "./api/client";
+import { api, ApiError } from "./api/client";
+import ErrorBoundary from "./components/ErrorBoundary";
 import NavBar from "./components/NavBar";
 import { AuthProvider, RequireAdmin } from "./lib/AuthContext";
 // Login and Share are on the unauthenticated critical path (first paint
@@ -42,6 +43,8 @@ export default function App() {
   const {
     data: me,
     isLoading,
+    error,
+    isFetching,
     refetch,
   } = useQuery({ queryKey: ["auth", "me"], queryFn: api.auth.me, retry: false, enabled: !isPublicShareRoute });
 
@@ -56,6 +59,21 @@ export default function App() {
   }
 
   if (isLoading) return null;
+
+  // "Can't reach the server" isn't "signed out": asking for a password then only misleads.
+  if (!me && error && !(error instanceof ApiError && error.status === 401)) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-xl font-semibold">Can't reach the archive</h1>
+        <p className="max-w-sm text-sm text-slate-500">
+          The server isn't answering. It may be restarting or updating; you're still signed in.
+        </p>
+        <button onClick={() => refetch()} disabled={isFetching} className="btn-primary">
+          {isFetching ? "Trying…" : "Try again"}
+        </button>
+      </div>
+    );
+  }
 
   if (!me) {
     return <Login onSuccess={() => refetch()} />;
@@ -72,6 +90,7 @@ export default function App() {
       <div className="min-h-screen">
         <NavBar username={me.username} role={me.role} onLogout={logout} />
         <main className="mx-auto max-w-7xl px-4 py-6">
+          <ErrorBoundary key={location.pathname}>
           <Suspense fallback={<p className="text-slate-500">Loading…</p>}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
@@ -145,8 +164,10 @@ export default function App() {
                   </RequireAdmin>
                 }
               />
+              <Route path="*" element={<p className="text-slate-500">There's nothing at this address.</p>} />
             </Routes>
           </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </AuthProvider>

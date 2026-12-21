@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import exifr from "exifr";
+import sharp from "sharp";
 
 export interface ExtractedMetadata {
   capturedAt?: Date;
@@ -17,6 +18,35 @@ export interface ExtractedMetadata {
   raw?: Record<string, unknown>;
 }
 
+/** A usable Date, or undefined: an unparseable one would otherwise fail the whole import. */
+function validDate(value: unknown): Date | undefined {
+  if (value === undefined || value === null) return undefined;
+  const date = new Date(value as string | number | Date);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/**
+ * EXIF times are the camera's wall clock with no zone, which exifr reads in
+ * the server's time zone. Phones also record their UTC offset; with it the
+ * moment is exact wherever the server runs. Without it, the TZ setting decides.
+ */
+export function applyExifOffset(date: Date | undefined, offset: unknown): Date | undefined {
+  const m = typeof offset === "string" ? /^([+-])(\d{2}):(\d{2})$/.exec(offset.trim()) : null;
+  if (!date || !m) return date;
+  const minutes = (Number(m[2]) * 60 + Number(m[3])) * (m[1] === "-" ? -1 : 1);
+  const wallClock = Date.UTC(
+    date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds(),
+  );
+  return new Date(wallClock - minutes * 60_000);
+}
+
+/** Dimensions as displayed, from the image itself, for photos whose metadata doesn't say (screenshots, edited copies). */
+async function imageSize(filePath: string): Promise<{ width?: number; height?: number }> {
+  const m = await sharp(filePath).metadata().catch(() => null);
+  if (!m) return {};
+  return (m.orientation ?? 1) >= 5 ? { width: m.height, height: m.width } : { width: m.width, height: m.height };
+}
+
 export async function extractPhotoMetadata(filePath: string): Promise<ExtractedMetadata> {
   try {
     const data = await exifr.parse(filePath, {
@@ -26,15 +56,20 @@ export async function extractPhotoMetadata(filePath: string): Promise<ExtractedM
       iptc: true,
       xmp: true,
     });
-    if (!data) return {};
+    if (!data) return imageSize(filePath);
 
     const capturedAt =
-      data.DateTimeOriginal ?? data.CreateDate ?? data.ModifyDate ?? undefined;
+      applyExifOffset(validDate(data.DateTimeOriginal), data.OffsetTimeOriginal ?? data.OffsetTime) ??
+      applyExifOffset(validDate(data.CreateDate), data.OffsetTimeDigitized ?? data.OffsetTime) ??
+      applyExifOffset(validDate(data.ModifyDate), data.OffsetTime);
+    let width = data.ExifImageWidth ?? data.ImageWidth;
+    let height = data.ExifImageHeight ?? data.ImageHeight;
+    if (!Number.isInteger(width) || !Number.isInteger(height)) ({ width, height } = await imageSize(filePath));
 
     return {
-      capturedAt: capturedAt ? new Date(capturedAt) : undefined,
-      width: data.ExifImageWidth ?? data.ImageWidth,
-      height: data.ExifImageHeight ?? data.ImageHeight,
+      capturedAt,
+      width,
+      height,
       cameraMake: data.Make,
       cameraModel: data.Model,
       lensModel: data.LensModel,
@@ -90,7 +125,7 @@ function runFfprobe(filePath: string): Promise<FfprobeOutput | null> {
       "-show_format",
       "-show_streams",
       filePath,
-    ]);
+    ], { stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
 
     let stdout = "";
     proc.stdout.on("data", (chunk) => (stdout += chunk));
@@ -139,10 +174,10 @@ export async function extractVideoMetadata(filePath: string): Promise<ExtractedM
   const rotation = readRotation(videoStream);
   const swap = rotation === 90 || rotation === 270;
   return {
-    capturedAt: dateStr ? new Date(dateStr) : undefined,
+    capturedAt: validDate(dateStr),
     width: swap ? videoStream?.height : videoStream?.width,
     height: swap ? videoStream?.width : videoStream?.height,
-    durationSec: probe.format?.duration ? Number(probe.format.duration) : undefined,
+    durationSec: Number(probe.format?.duration) || undefined,
     gpsLat: gps?.lat,
     gpsLon: gps?.lon,
     gpsAltitude: gps?.alt,

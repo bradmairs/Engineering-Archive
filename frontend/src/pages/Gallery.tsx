@@ -17,7 +17,8 @@ export default function Gallery() {
   const assetTypeId = params.get("assetTypeId") ?? undefined;
   const kind = params.get("kind") ?? undefined;
   const unassigned = params.get("unassigned") === "true";
-  const needsReview = params.get("needsReview") === "true";
+  // undefined, not false, when unticked: "false" asks the server for reviewed items only, which hid everything new.
+  const needsReview = params.get("needsReview") === "true" || undefined;
   const q = params.get("q") ?? undefined;
   const page = Number(params.get("page") ?? 1);
 
@@ -47,7 +48,8 @@ export default function Gallery() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    next.delete("page");
+    // Changing a filter starts again from page 1; changing the page itself must not.
+    if (key !== "page") next.delete("page");
     setParams(next);
   }
 
@@ -127,7 +129,7 @@ export default function Gallery() {
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            checked={needsReview}
+            checked={!!needsReview}
             onChange={(e) => updateParam("needsReview", e.target.checked ? "true" : undefined)}
           />
           Needs review

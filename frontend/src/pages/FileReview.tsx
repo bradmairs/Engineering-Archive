@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import type { FileDocument } from "../api/types";
 import { formatBytes, formatDateTime } from "../lib/format";
 
@@ -121,7 +121,7 @@ export default function FileReview() {
       setNewAssetName("");
       setNewAssetTypeId("");
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const removeFromQueue = (ids: Set<string>) =>

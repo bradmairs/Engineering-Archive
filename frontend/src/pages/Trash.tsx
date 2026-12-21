@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import { formatDateTime } from "../lib/format";
 
 export default function Trash() {
@@ -24,7 +24,7 @@ export default function Trash() {
       invalidate();
       if (result.failed) window.alert(`${result.failed} item(s) couldn't be removed — try again or check the server logs.`);
     },
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const mediaCount = data?.media.length ?? 0;

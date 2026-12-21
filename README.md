@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.2** ([release notes](docs/releases/2.4.2.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.4.3** ([release notes](docs/releases/2.4.3.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -27,6 +27,14 @@ CI is green; a version bump tags and publishes the release ([docs/releases.md](d
     from your NAS).
   - `APP_DATA_DIR` — the app's own SQLite database and generated thumbnail
     cache (a local Docker volume, not on the NAS).
+
+### When the NAS is offline
+
+A scan never treats an unreachable NAS as "everything was deleted". If the
+folder is empty or can't be read, the scan fails, says so and changes nothing.
+If more than half the archive (and at least 20 items) is missing, nothing is
+removed until you confirm it from the scan button. A file that was moved or
+renamed on the NAS is recognised by its content and keeps its record.
 
 ### Auto-sorting
 
@@ -230,12 +238,12 @@ suffix. Up to 100 MB per file; photos/videos go through the other tab.
 
 ### Site visit reports
 
-Each asset's detail page has a "Site visit report" form — pick an optional
-date range and add free-text notes, and it generates a PDF (via
-[pdfkit](https://pdfkit.org/)) with your notes on the cover page followed by
-one page per photo in that range, built on demand from whatever's already
-in the archive. Nothing about the report itself is saved — regenerate it
-any time with different notes or a different range.
+From an asset's detail page (admins generate; anyone signed in can view and
+download), pick an optional date range, add notes and click "Generate PDF".
+It builds a PDF of that asset's photos (a cover page with your notes, then one
+page per photo) and **saves it** under the asset. Past reports are listed
+there with who made them and when, a download link, and an admin-only delete
+button. Permanently deleting an asset also deletes its saved reports.
 
 ## Integrations
 
@@ -545,17 +553,6 @@ roughly half a second once the model is warm), so it only adds noticeable
 time to the very first scan of a large backlog. If Ollama is unreachable or
 times out, the photo is just left un-analyzed and retried on the next scan
 — it never fails the scan itself.
-
-## Site visit reports
-
-From an asset's detail page (admin only to generate; anyone can view/
-download), fill in an optional date range and notes and click "Generate
-PDF" — it builds a PDF of that asset's photos (cover page with your notes,
-one page per photo) and **saves it** as a record under that asset, rather
-than just streaming a throwaway download like before. Past reports are
-listed underneath with who generated them and when, a download link, and
-an admin-only delete button. Deleting an asset also deletes its saved
-reports.
 
 ## Drawings
 
@@ -912,6 +909,7 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | `true` only if always HTTPS; `auto` if both HTTPS and plain-HTTP LAN access |
+| `TZ`                          | `UTC`                         | Your time zone, e.g. `Australia/Brisbane`: for photos whose camera doesn't record one, and report dates |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
 | `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |
 | `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` | `480` / `78`        | Generated thumbnail size/JPEG quality — see [Thumbnail/video quality & rotation](#thumbnailvideo-quality--rotation) |
