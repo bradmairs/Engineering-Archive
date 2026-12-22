@@ -7,6 +7,7 @@ import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { reverseGeocode } from "../services/geocode.js";
 import { MEDIA_LIST_SELECT } from "../services/mediaList.js";
+import { renameMediaFile, setMediaTags } from "../services/mediaEdit.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { sanitizeBaseName } from "../services/fileOrganize.js";
 import { photoPreview } from "../services/thumbnails.js";
@@ -17,7 +18,6 @@ import { parsePaging } from "../utils/paging.js";
 import { sendDiskFile } from "../utils/sendFile.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
 import { checkAssetId, checkIds, checkTagNames, parseDate, rangeEnd, rangeStart } from "../utils/validate.js";
-import { isGone } from "../utils/volume.js";
 
 const MEDIA_DETAIL_INCLUDE = {
   asset: { include: { assetType: true } },
@@ -285,12 +285,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     }
 
     if (tagNames) {
-      const tags: { id: string }[] = [];
-      for (const name of tagNames) tags.push(await prisma.tag.upsert({ where: { name }, create: { name }, update: {} }));
-      await prisma.$transaction([
-        prisma.mediaTag.deleteMany({ where: { mediaItemId: item.id } }),
-        prisma.mediaTag.createMany({ data: tags.map((tag) => ({ mediaItemId: item.id, tagId: tag.id })) }),
-      ]);
+      await setMediaTags(item.id, tagNames);
       await logAction(req, "media.retag", "MediaItem", item.id, { fileName: item.fileName, tagNames });
     }
 
@@ -366,38 +361,6 @@ export default async function mediaRoutes(app: FastifyInstance) {
     return prisma.mediaItem.findUnique({ where: { id: item.id }, include: MEDIA_DETAIL_INCLUDE });
   });
 
-  /**
-   * Renames a media item's original file on the NAS to `desiredFileName`,
-   * updating relPath/fileName to match. Never overwrites an existing file —
-   * appends "-2", "-3", etc. on a collision.
-   */
-  async function renameMediaFile(item: { id: string; relPath: string }, desiredFileName: string) {
-    const dir = path.dirname(item.relPath);
-    const join = (name: string) => (dir === "." ? name : `${dir}/${name}`);
-
-    if (await isGone(path.join(config.mediaRoot, item.relPath))) {
-      throw new HttpError(404, "The file isn't on the storage volume right now, so it can't be renamed");
-    }
-    let fileName = desiredFileName;
-    let relPath = join(fileName);
-    const ext = path.extname(fileName);
-    const base = fileName.slice(0, fileName.length - ext.length);
-    for (let n = 2; await fs.access(path.join(config.mediaRoot, relPath)).then(() => true, () => false); n++) {
-      fileName = `${base}-${n}${ext}`;
-      relPath = join(fileName);
-    }
-
-    await fs.rename(path.join(config.mediaRoot, item.relPath), path.join(config.mediaRoot, relPath));
-
-    try {
-      return await prisma.mediaItem.update({ where: { id: item.id }, data: { relPath, fileName }, include: MEDIA_DETAIL_INCLUDE });
-    } catch (err) {
-      // Put it back, so the file and its record agree.
-      await fs.rename(path.join(config.mediaRoot, relPath), path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
-      throw err;
-    }
-  }
-
   /** Renames the original file on the NAS to the AI-suggested standardized name. */
   app.post<{ Params: { id: string } }>("/api/media/:id/apply-suggested-name", async (req, reply) => {
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
@@ -406,7 +369,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
     const updated = await renameMediaFile(item, stripUnsortedSegment(item.aiSuggestedName));
     await logAction(req, "media.rename", "MediaItem", item.id, { from: item.fileName, to: updated.fileName });
-    return updated;
+    return prisma.mediaItem.findUnique({ where: { id: item.id }, include: MEDIA_DETAIL_INCLUDE });
   });
 
   /**
@@ -430,7 +393,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const ext = path.extname(item.relPath);
     const updated = await renameMediaFile(item, `${sanitized}${ext}`);
     await logAction(req, "media.rename", "MediaItem", item.id, { from: item.fileName, to: updated.fileName });
-    return updated;
+    return prisma.mediaItem.findUnique({ where: { id: item.id }, include: MEDIA_DETAIL_INCLUDE });
   });
 
   // Not counted against the per-IP rate limit: one Gallery page is 48 of

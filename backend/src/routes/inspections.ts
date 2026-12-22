@@ -10,7 +10,7 @@ const INCLUDE = {
 } as const;
 
 /** The checked, given fields of an inspection. Photos have to be this asset's own. */
-async function parseInspection(body: Record<string, unknown>, assetId: string) {
+export async function parseInspection(body: Record<string, unknown>, assetId: string) {
   const data: { inspectedAt?: Date; condition?: number | null; notes?: string | null; mediaIds?: string[] } = {};
 
   const date = parseDate(body.inspectedAt, "inspectedAt");

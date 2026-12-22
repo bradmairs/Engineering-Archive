@@ -91,6 +91,8 @@ export interface IngestMediaFileOptions {
   kind: "PHOTO" | "VIDEO";
   fileSize: number;
   modifiedAt: Date;
+  /** The id to give a new item, when the sender already has one for it (see services/sync.ts). */
+  id?: string;
   /** The file's sha1, if the caller already worked it out. */
   checksum?: string;
 
@@ -212,7 +214,7 @@ export async function ingestMediaFile(opts: IngestMediaFileOptions) {
     if (existing.thumbnailPath !== thumbnailPath) await removeThumbnail(existing.thumbnailPath);
   } else {
     try {
-      saved = await prisma.mediaItem.create({ data, include });
+      saved = await prisma.mediaItem.create({ data: { id: opts.id, ...data }, include });
     } catch (err) {
       // A scan and an upload can reach the same new file together; whoever is second updates the row instead.
       existing = await findExisting();

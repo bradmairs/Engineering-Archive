@@ -16,7 +16,7 @@ export function parseObsidianUrl(raw: unknown): string | null {
 }
 
 /** The note's name from an obsidian:// URL's file/path parameter, for a default label. */
-function noteNameFromUrl(url: string): string {
+export function noteNameFromUrl(url: string): string {
   const params = new URL(url).searchParams;
   const file = params.get("file") ?? params.get("path") ?? "";
   const name = file.split("/").pop()?.replace(/\.md$/i, "").trim();

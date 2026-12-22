@@ -4,6 +4,7 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { AiUnavailable, suggestDrawingDetails, summarizeDocument } from "../services/aiDocuments.js";
 import { logAction } from "../services/audit.js";
+import { linkRevision } from "../services/revisions.js";
 import { type OrganizeInput, OrganizeError, applyOrganize } from "../services/fileOrganize.js";
 import { suggestDocumentName } from "../services/fileNameSuggest.js";
 import { extractOcrText } from "../services/ocr.js";
@@ -282,30 +283,8 @@ export default async function fileRoutes(app: FastifyInstance) {
 
       const target = await liveFile(req.body.rootId);
       if (!target) return reply.code(404).send({ error: "target document not found" });
-      const rootId = target.revisionOfId ?? target.id;
-      if (rootId === doc.id) {
-        // Making the group's root a revision of one of its own revisions: that one becomes the root instead.
-        const [, , updated] = await prisma.$transaction([
-          prisma.fileDocument.update({ where: { id: target.id }, data: { revisionOfId: null } }),
-          prisma.fileDocument.updateMany({ where: { revisionOfId: doc.id, id: { not: target.id } }, data: { revisionOfId: target.id } }),
-          prisma.fileDocument.update({ where: { id: doc.id }, data: { revisionOfId: target.id } }),
-        ]);
-        await logAction(req, "file.link-revision", "FileDocument", doc.id, { fileName: doc.fileName, rootId: target.id });
-        return updated;
-      }
-
-      // This doc may already be a root with revisions of its own — reparent
-      // those onto the new root too, so the group stays flat.
-      await prisma.fileDocument.updateMany({ where: { revisionOfId: doc.id }, data: { revisionOfId: rootId } });
-      const updated = await prisma.fileDocument.update({
-        where: { id: doc.id },
-        data: { revisionOfId: rootId },
-      });
-
-      await logAction(req, "file.link-revision", "FileDocument", doc.id, {
-        fileName: doc.fileName,
-        rootId,
-      });
+      const { updated, rootId } = await linkRevision(doc, target);
+      await logAction(req, "file.link-revision", "FileDocument", doc.id, { fileName: doc.fileName, rootId });
       return updated;
     },
   );

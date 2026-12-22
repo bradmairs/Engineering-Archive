@@ -2,7 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 
-export type ApiKeyScope = "read" | "write";
+/** "sync" can change everything the archive holds, so it's never implied by the others. */
+export const API_KEY_SCOPES = ["read", "write", "sync"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+/** How stale "last used" may get: a sync downloads hundreds of thumbnails, and each needn't write to the database. */
+const LAST_USED_MS = 60_000;
 
 const KEY_PREFIX = "ea_";
 
@@ -40,6 +45,10 @@ export function requireApiKey(scope: ApiKeyScope) {
       return;
     }
 
+    // So the audit log says which key made a change.
+    request.user = { id: `key:${key.id}`, username: key.label, role: "api-key" };
+
+    if (key.lastUsedAt && Date.now() - key.lastUsedAt.getTime() < LAST_USED_MS) return;
     prisma.apiKey
       .update({ where: { id: key.id }, data: { lastUsedAt: new Date() } })
       .catch(() => undefined);

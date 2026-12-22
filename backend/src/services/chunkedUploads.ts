@@ -11,6 +11,7 @@ import { HttpError } from "../utils/httpError.js";
 import { volumeOnline } from "../utils/volume.js";
 import { availableRelPath, normalizeFolder, OrganizeError, sanitizeBaseName } from "./fileOrganize.js";
 import { logAction } from "./audit.js";
+import { sha1File } from "./checksum.js";
 import { saveDrawing, saveDrawingSet, saveFile, saveMedia } from "./saveUpload.js";
 
 /**
@@ -31,6 +32,9 @@ interface Upload {
   fileName: string;
   size: number;
   fields: Record<string, string>;
+  /** From a synced device: the id it already uses for this item, and the sha1 the bytes must have. */
+  recordId?: string;
+  sha1?: string;
   /** Set once finished, so asking again (the first answer got lost) returns the same thing. */
   result?: unknown;
 }
@@ -70,7 +74,7 @@ async function exclusively<T>(id: string, run: () => Promise<T>): Promise<T> {
 
 const view = async (u: Upload) => ({ id: u.id, offset: u.result ? u.size : await received(u), size: u.size, chunkSize: CHUNK_SIZE });
 
-export async function startUpload(userId: string, body: Record<string, unknown>) {
+export async function startUpload(userId: string, body: Record<string, unknown>, record: Pick<Upload, "recordId" | "sha1"> = {}) {
   const { kind, size } = body;
   if (!KINDS.includes(kind as UploadKind)) throw new HttpError(400, `kind must be one of ${KINDS.join(", ")}`);
   const fileName = typeof body.fileName === "string" ? path.basename(body.fileName.trim()).slice(0, 255) : "";
@@ -92,7 +96,7 @@ export async function startUpload(userId: string, body: Record<string, unknown>)
   if (kind === "drawing-set" && ext !== ".pdf") throw new HttpError(400, "A drawing set must be a PDF");
   if (fields.folder) folderFrom(fields.folder);
 
-  const upload: Upload = { id: randomUUID(), userId, kind: kind as UploadKind, fileName, size, fields };
+  const upload: Upload = { id: randomUUID(), userId, kind: kind as UploadKind, fileName, size, fields, ...record };
   const root = rootOf(upload.kind);
   const known = kind === "media" ? await prisma.mediaItem.count() : await prisma.fileDocument.count();
   if (known > 0 && !(await volumeOnline(root))) throw new HttpError(503, "The storage volume looks offline. Try again once the NAS is connected");
@@ -168,17 +172,22 @@ export async function finishUpload(req: FastifyRequest, id: string) {
     const have = await received(u);
     if (have !== u.size) throw new HttpError(409, `Only ${have} of ${u.size} bytes have arrived`);
 
+    if (u.sha1 && (await sha1File(partPath(u))) !== u.sha1) {
+      await fs.truncate(partPath(u), 0);
+      throw new HttpError(409, "The file was damaged on the way. Send it again from the start");
+    }
+
     let result: unknown;
     if (u.kind === "media") {
       const ext = path.extname(u.fileName).toLowerCase();
-      const item = await saveMedia({ fields: u.fields, fileName: u.fileName, ext, kind: PHOTO_EXTENSIONS.has(ext) ? "PHOTO" : "VIDEO", tmpPath: partPath(u) });
+      const item = await saveMedia({ fields: u.fields, fileName: u.fileName, ext, kind: PHOTO_EXTENSIONS.has(ext) ? "PHOTO" : "VIDEO", tmpPath: partPath(u) }, { id: u.recordId, checksum: u.sha1 });
       await logAction(req, "media.upload", "MediaItem", item.id, { fileName: item.fileName, viaAssetId: item.assetId });
       result = { ...item, rawMetadata: undefined };
       await fs.rm(partPath(u), { force: true }); // still there when it turned out to be a repeat
     } else {
       const saved = await placeFile(u);
       const save = { file: saveFile, drawing: saveDrawing, "drawing-set": saveDrawingSet }[u.kind];
-      result = await save(req, { fields: u.fields, saved });
+      result = await save(req, { fields: u.fields, saved, id: u.recordId });
     }
     await saveState({ ...u, result });
     return result;

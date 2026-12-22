@@ -1,11 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { generateApiKey, hashApiKey, keyDisplayPrefix } from "../services/apiKeyAuth.js";
+import { API_KEY_SCOPES, type ApiKeyScope, generateApiKey, hashApiKey, keyDisplayPrefix } from "../services/apiKeyAuth.js";
 
 interface CreateBody {
   label: string;
-  scopes: ("read" | "write")[];
+  scopes: ApiKeyScope[];
 }
 
 export default async function apiKeyRoutes(app: FastifyInstance) {
@@ -20,8 +20,8 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
     if (!label || !scopes.length) {
       return reply.code(400).send({ error: "label and at least one scope are required" });
     }
-    if (scopes.some((s) => s !== "read" && s !== "write")) {
-      return reply.code(400).send({ error: "scopes can only be 'read' and 'write'" });
+    if (scopes.some((s) => !API_KEY_SCOPES.includes(s))) {
+      return reply.code(400).send({ error: "scopes can only be 'read', 'write' and 'sync'" });
     }
 
     const raw = generateApiKey();
