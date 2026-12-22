@@ -15,6 +15,7 @@ export async function resetDb() {
   await prisma.auditLog.deleteMany();
   await prisma.twoFactorChallenge.deleteMany();
   await prisma.session.deleteMany();
+  await prisma.alert.deleteMany();
   await prisma.apiKey.deleteMany();
   await prisma.mediaTag.deleteMany();
   await prisma.tag.deleteMany();
@@ -28,6 +29,7 @@ export async function resetDb() {
   await prisma.savedSearch.deleteMany();
   await prisma.scanRun.deleteMany();
   await prisma.geocodeCache.deleteMany();
+  await prisma.inspection.deleteMany();
   await prisma.asset.deleteMany();
   await prisma.assetType.deleteMany();
   await prisma.user.deleteMany();

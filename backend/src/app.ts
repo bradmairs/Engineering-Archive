@@ -9,10 +9,13 @@ import assetRoutes from "./routes/assets.js";
 import auditLogRoutes from "./routes/auditLog.js";
 import authRoutes from "./routes/auth.js";
 import backupRoutes from "./routes/backup.js";
+import chunkedUploadRoutes from "./routes/chunkedUploads.js";
+import drawingPinRoutes from "./routes/drawingPins.js";
 import drawingSetRoutes from "./routes/drawingSets.js";
 import drawingRoutes from "./routes/drawings.js";
 import externalRoutes from "./routes/external.js";
 import fileRoutes from "./routes/files.js";
+import inspectionRoutes from "./routes/inspections.js";
 import ingestRoutes from "./routes/ingest.js";
 import mediaRoutes from "./routes/media.js";
 import noteLinkRoutes from "./routes/noteLinks.js";
@@ -24,6 +27,7 @@ import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import shareLinkRoutes from "./routes/shareLinks.js";
 import statsRoutes from "./routes/stats.js";
+import systemRoutes from "./routes/system.js";
 import tagRoutes from "./routes/tags.js";
 import trashRoutes from "./routes/trash.js";
 import uploadRoutes from "./routes/upload.js";
@@ -32,6 +36,9 @@ import { ensureAdminUser } from "./services/bootstrapAdmin.js";
 import { failInterruptedSets } from "./services/drawingSets.js";
 import { removeRetiredStandardsDocs } from "./services/retiredStandards.js";
 import { cleanStoredSuggestedNames } from "./services/suggestedNames.js";
+import { failInterruptedScans } from "./services/scanner.js";
+import { errorHandler } from "./utils/errorHandler.js";
+import { trustProxyHops } from "./utils/trustProxy.js";
 import { blockViewerWrites, requireAdmin, requireAuth } from "./services/passwordAuth.js";
 
 /**
@@ -49,13 +56,21 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
         : { transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss", ignore: "pid,hostname" } } },
     // See server.ts's own comment on this — same reasoning applies to every
     // instance this factory builds, test or production.
-    trustProxy: config.trustProxyHops,
+    trustProxy: trustProxyHops(config.trustProxyHops),
   });
 
   await app.register(cors, { origin: config.corsOrigin, credentials: true });
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
   await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: config.rateLimitWindow });
+
+  app.setErrorHandler(errorHandler);
+  // Handlers can rely on a JSON object body: none at all counts as empty, and a list or bare value is refused.
+  app.addHook("preValidation", async (req, reply) => {
+    if (req.method === "GET" || req.method === "HEAD" || req.isMultipart()) return;
+    if (req.body === undefined || req.body === null) req.body = {};
+    else if (typeof req.body !== "object" || Array.isArray(req.body)) return reply.code(400).send({ error: "Expected a JSON object" });
+  });
 
   await app.register(authRoutes);
 
@@ -78,9 +93,12 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     await protectedApp.register(savedSearchRoutes);
     await protectedApp.register(reportRoutes);
     await protectedApp.register(uploadRoutes);
+    await protectedApp.register(chunkedUploadRoutes);
     await protectedApp.register(drawingRoutes);
     await protectedApp.register(drawingSetRoutes);
+    await protectedApp.register(drawingPinRoutes);
     await protectedApp.register(noteLinkRoutes);
+    await protectedApp.register(inspectionRoutes);
 
     // Admin-only, regardless of HTTP method — these expose or manage things
     // (other people's logins, security-sensitive audit history, integration
@@ -93,6 +111,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await adminApp.register(apiKeyRoutes);
       await adminApp.register(backupRoutes);
       await adminApp.register(trashRoutes);
+      await adminApp.register(systemRoutes);
       await adminApp.register(shareLinkRoutes);
     });
   });
@@ -113,6 +132,9 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await removeRetiredStandardsDocs()
     .then((n) => n && app.log.info(`Standards were removed in 2.0.0: deleted ${n} old reference document(s) from standards-docs`))
     .catch((err) => app.log.warn({ err }, "removing old standards documents failed"));
+  await failInterruptedScans()
+    .then((n) => n && app.log.warn(`${n} scan(s) were running at shutdown; marked failed`))
+    .catch((err) => app.log.warn({ err }, "checking interrupted scans failed"));
   await failInterruptedSets()
     .then((n) => n && app.log.warn(`${n} drawing set(s) were mid-processing at shutdown; marked failed`))
     .catch((err) => app.log.warn({ err }, "checking interrupted drawing sets failed"));

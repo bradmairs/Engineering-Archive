@@ -1,5 +1,4 @@
 import { stripUnsortedSegment } from "../services/suggestedNames.js";
-import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -7,17 +6,27 @@ import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { reverseGeocode } from "../services/geocode.js";
+import { MEDIA_LIST_SELECT } from "../services/mediaList.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
+import { sanitizeBaseName } from "../services/fileOrganize.js";
+import { photoPreview } from "../services/thumbnails.js";
 import { toCsv } from "../utils/csv.js";
-import { mimeForExt } from "../utils/mime.js";
+import { HttpError } from "../utils/httpError.js";
+import { mimeForExt, playableMime } from "../utils/mime.js";
+import { parsePaging } from "../utils/paging.js";
+import { sendDiskFile } from "../utils/sendFile.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
-import { parseDate } from "../utils/validate.js";
+import { checkAssetId, checkIds, checkTagNames, parseDate, rangeEnd, rangeStart } from "../utils/validate.js";
+import { isGone } from "../utils/volume.js";
 
 const MEDIA_DETAIL_INCLUDE = {
   asset: { include: { assetType: true } },
   aiSuggestedAsset: { select: { id: true, name: true } },
   tags: { include: { tag: true } },
 } as const;
+
+// Formats browsers can't show in an <img>; /preview sends a JPEG of these instead.
+const NEEDS_PREVIEW = new Set([".heic", ".heif", ".tif", ".tiff"]);
 
 interface ListQuery {
   assetId?: string;
@@ -46,8 +55,8 @@ function buildMediaWhere(query: ListQuery): Record<string, unknown> {
   if (q) where.fileName = { contains: q };
   if (from || to) {
     where.capturedAt = {
-      ...(from ? { gte: new Date(from) } : {}),
-      ...(to ? { lte: new Date(to) } : {}),
+      ...(from ? { gte: rangeStart(from) } : {}),
+      ...(to ? { lte: rangeEnd(to) } : {}),
     };
   }
   return where;
@@ -67,16 +76,16 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const queryError = mediaQueryError(req.query);
     if (queryError) return reply.code(400).send({ error: queryError });
     const where = buildMediaWhere(req.query);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 60)));
+    const { page, pageSize, skip, take } = parsePaging(req.query, 60);
 
     const [items, total] = await Promise.all([
       prisma.mediaItem.findMany({
         where,
-        orderBy: { capturedAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },
+        // id breaks ties, so photos with the same (or no) date can't repeat or go missing between pages.
+        orderBy: [{ capturedAt: "desc" }, { id: "asc" }],
+        skip,
+        take,
+        select: MEDIA_LIST_SELECT,
       }),
       prisma.mediaItem.count({ where }),
     ]);
@@ -92,7 +101,18 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const items = await prisma.mediaItem.findMany({
       where,
       orderBy: { capturedAt: "desc" },
-      include: { asset: true, tags: { include: { tag: true } } },
+      select: {
+        fileName: true,
+        kind: true,
+        capturedAt: true,
+        gpsLat: true,
+        gpsLon: true,
+        locationName: true,
+        needsReview: true,
+        fileSize: true,
+        asset: { select: { name: true } },
+        tags: { select: { tag: { select: { name: true } } } },
+      },
     });
 
     const csv = toCsv(
@@ -145,8 +165,6 @@ export default async function mediaRoutes(app: FastifyInstance) {
         gpsLon: true,
         capturedAt: true,
         locationName: true,
-        thumbnailPath: true,
-        assetId: true,
         asset: { select: { id: true, name: true } },
       },
     });
@@ -166,11 +184,16 @@ export default async function mediaRoutes(app: FastifyInstance) {
       return { groups: [], totalDuplicateFiles: 0, wastedBytes: 0 };
     }
 
-    const items = await prisma.mediaItem.findMany({
-      where: { checksum: { in: checksums }, deletedAt: null },
-      orderBy: [{ checksum: "asc" }, { importedAt: "asc" }],
-      include: { asset: { select: { id: true, name: true } }, tags: { include: { tag: true } } },
-    });
+    const items = [];
+    for (let i = 0; i < checksums.length; i += 500) {
+      items.push(
+        ...(await prisma.mediaItem.findMany({
+          where: { checksum: { in: checksums.slice(i, i + 500) }, deletedAt: null },
+          orderBy: [{ checksum: "asc" }, { importedAt: "asc" }],
+          select: MEDIA_LIST_SELECT,
+        })),
+      );
+    }
 
     const byChecksum = new Map<string, typeof items>();
     for (const item of items) {
@@ -213,7 +236,12 @@ export default async function mediaRoutes(app: FastifyInstance) {
       gpsLon?: number;
     };
   }>("/api/media/:id", async (req, reply) => {
-    const { assetId, needsReview, tagNames, gpsLat, gpsLon } = req.body;
+    const { needsReview, gpsLat, gpsLon } = req.body;
+    if (needsReview !== undefined && typeof needsReview !== "boolean") {
+      return reply.code(400).send({ error: "needsReview must be true or false" });
+    }
+    const assetId = await checkAssetId(req.body.assetId);
+    const tagNames = req.body.tagNames === undefined ? undefined : checkTagNames(req.body.tagNames);
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send({ error: "not found" });
 
@@ -257,11 +285,12 @@ export default async function mediaRoutes(app: FastifyInstance) {
     }
 
     if (tagNames) {
-      await prisma.mediaTag.deleteMany({ where: { mediaItemId: req.params.id } });
-      for (const name of tagNames) {
-        const tag = await prisma.tag.upsert({ where: { name }, create: { name }, update: {} });
-        await prisma.mediaTag.create({ data: { mediaItemId: req.params.id, tagId: tag.id } });
-      }
+      const tags: { id: string }[] = [];
+      for (const name of tagNames) tags.push(await prisma.tag.upsert({ where: { name }, create: { name }, update: {} }));
+      await prisma.$transaction([
+        prisma.mediaTag.deleteMany({ where: { mediaItemId: item.id } }),
+        prisma.mediaTag.createMany({ data: tags.map((tag) => ({ mediaItemId: item.id, tagId: tag.id })) }),
+      ]);
       await logAction(req, "media.retag", "MediaItem", item.id, { fileName: item.fileName, tagNames });
     }
 
@@ -273,11 +302,12 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
   /** Reassigns a batch of items to one asset (or unassigns them) in one call, from Gallery/Search multi-select. */
   app.post<{ Body: { ids?: string[]; assetId?: string | null } }>("/api/media/bulk-assign", async (req, reply) => {
-    const { ids, assetId } = req.body ?? {};
-    if (!ids?.length) return reply.code(400).send({ error: "ids required" });
+    const ids = checkIds(req.body.ids);
+    const assetId = await checkAssetId(req.body.assetId);
+    if (assetId === undefined) return reply.code(400).send({ error: "assetId required (null to unassign)" });
 
     const { count } = await prisma.mediaItem.updateMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, deletedAt: null },
       data: { assetId, needsReview: false },
     });
     await logAction(req, "media.bulk-assign", "MediaItem", null, { count, ids, assetId });
@@ -286,21 +316,24 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
   /** Adds one or more tags (union, doesn't remove existing ones) to a batch of items. */
   app.post<{ Body: { ids?: string[]; tagNames?: string[] } }>("/api/media/bulk-tag", async (req, reply) => {
-    const { ids, tagNames } = req.body ?? {};
-    if (!ids?.length || !tagNames?.length) return reply.code(400).send({ error: "ids and tagNames required" });
+    const ids = checkIds(req.body.ids);
+    const tagNames = checkTagNames(req.body.tagNames);
+    if (!tagNames.length) return reply.code(400).send({ error: "tagNames required" });
 
-    const tags = await Promise.all(
-      tagNames.map((name) => prisma.tag.upsert({ where: { name }, create: { name }, update: {} })),
-    );
-    for (const id of ids) {
-      for (const tag of tags) {
-        await prisma.mediaTag
-          .create({ data: { mediaItemId: id, tagId: tag.id } })
-          .catch(() => undefined); // already tagged — composite PK collision is expected, not an error
-      }
-    }
-    await logAction(req, "media.bulk-tag", "MediaItem", null, { count: ids.length, ids, tagNames });
-    return { count: ids.length };
+    const items = await prisma.mediaItem.findMany({
+      where: { id: { in: ids }, deletedAt: null },
+      select: { id: true, tags: { select: { tagId: true } } },
+    });
+    const tags: { id: string }[] = [];
+    for (const name of tagNames) tags.push(await prisma.tag.upsert({ where: { name }, create: { name }, update: {} }));
+    await prisma.mediaTag.createMany({
+      data: items.flatMap((item) => {
+        const has = new Set(item.tags.map((t) => t.tagId));
+        return tags.filter((tag) => !has.has(tag.id)).map((tag) => ({ mediaItemId: item.id, tagId: tag.id }));
+      }),
+    });
+    await logAction(req, "media.bulk-tag", "MediaItem", null, { count: items.length, ids, tagNames });
+    return { count: items.length };
   });
 
   /**
@@ -308,8 +341,7 @@ export default async function mediaRoutes(app: FastifyInstance) {
    * DELETE) — moved to Trash, not actually removed until restored or purged.
    */
   app.post<{ Body: { ids?: string[] } }>("/api/media/bulk-delete", async (req, reply) => {
-    const { ids } = req.body ?? {};
-    if (!ids?.length) return reply.code(400).send({ error: "ids required" });
+    const ids = checkIds(req.body.ids);
 
     const { count } = await prisma.mediaItem.updateMany({
       where: { id: { in: ids }, deletedAt: null },
@@ -328,7 +360,9 @@ export default async function mediaRoutes(app: FastifyInstance) {
     if (!item) return reply.code(404).send({ error: "not found" });
     if (!config.aiVisionEnabled) return reply.code(400).send({ error: "AI analysis is not enabled" });
 
-    await runAiAnalysis(item);
+    if (!(await runAiAnalysis(item, { manual: true }))) {
+      return reply.code(502).send({ error: "The AI didn't describe this one. Check that Ollama is running and the vision model is installed" });
+    }
     return prisma.mediaItem.findUnique({ where: { id: item.id }, include: MEDIA_DETAIL_INCLUDE });
   });
 
@@ -341,6 +375,9 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const dir = path.dirname(item.relPath);
     const join = (name: string) => (dir === "." ? name : `${dir}/${name}`);
 
+    if (await isGone(path.join(config.mediaRoot, item.relPath))) {
+      throw new HttpError(404, "The file isn't on the storage volume right now, so it can't be renamed");
+    }
     let fileName = desiredFileName;
     let relPath = join(fileName);
     const ext = path.extname(fileName);
@@ -352,11 +389,13 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
     await fs.rename(path.join(config.mediaRoot, item.relPath), path.join(config.mediaRoot, relPath));
 
-    return prisma.mediaItem.update({
-      where: { id: item.id },
-      data: { relPath, fileName },
-      include: MEDIA_DETAIL_INCLUDE,
-    });
+    try {
+      return await prisma.mediaItem.update({ where: { id: item.id }, data: { relPath, fileName }, include: MEDIA_DETAIL_INCLUDE });
+    } catch (err) {
+      // Put it back, so the file and its record agree.
+      await fs.rename(path.join(config.mediaRoot, relPath), path.join(config.mediaRoot, item.relPath)).catch(() => undefined);
+      throw err;
+    }
   }
 
   /** Renames the original file on the NAS to the AI-suggested standardized name. */
@@ -380,11 +419,13 @@ export default async function mediaRoutes(app: FastifyInstance) {
     const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
     if (!item) return reply.code(404).send({ error: "not found" });
 
-    const raw = (req.body?.name ?? "").trim();
-    // Strip path separators/parent-dir references so this can never write
-    // outside the item's own folder, and collapse to a safe length.
-    const sanitized = raw.replace(/[/\\]/g, "_").replace(/\.\./g, "_").slice(0, 150).trim();
-    if (!sanitized) return reply.code(400).send({ error: "name cannot be empty" });
+    let sanitized: string;
+    try {
+      // The same rules as files: stays in its own folder, and no characters a Windows/SMB share refuses.
+      sanitized = sanitizeBaseName(String(req.body.name ?? ""));
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
 
     const ext = path.extname(item.relPath);
     const updated = await renameMediaFile(item, `${sanitized}${ext}`);
@@ -392,51 +433,37 @@ export default async function mediaRoutes(app: FastifyInstance) {
     return updated;
   });
 
-  app.get<{ Params: { id: string } }>("/api/media/:id/thumbnail", async (req, reply) => {
-    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+  // Not counted against the per-IP rate limit: one Gallery page is 48 of
+  // these, so ordinary browsing hit the limit and pictures stopped loading.
+  app.get<{ Params: { id: string } }>("/api/media/:id/thumbnail", { config: { rateLimit: false } }, async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id }, select: { thumbnailPath: true } });
     if (!item?.thumbnailPath) return reply.code(404).send();
-    const abs = path.join(config.thumbnailDir, item.thumbnailPath);
-    reply.header("Content-Type", "image/jpeg");
-    reply.header("Cache-Control", "public, max-age=86400");
-    return reply.send(createReadStream(abs));
+    return sendDiskFile(req, reply, path.join(config.thumbnailDir, item.thumbnailPath), {
+      contentType: "image/jpeg",
+      cacheControl: "private, max-age=86400",
+    });
+  });
+
+  /** The photo at full size in a format any browser shows: the original, or a JPEG of it for HEIC/TIFF. */
+  app.get<{ Params: { id: string } }>("/api/media/:id/preview", async (req, reply) => {
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id }, select: { id: true, relPath: true, kind: true } });
+    if (!item || item.kind !== "PHOTO") return reply.code(404).send({ error: "not found" });
+    const ext = path.extname(item.relPath).toLowerCase();
+    if (!NEEDS_PREVIEW.has(ext)) {
+      return sendDiskFile(req, reply, path.join(config.mediaRoot, item.relPath), { contentType: mimeForExt(ext), disposition: "inline" });
+    }
+    const preview = await photoPreview(item).catch(() => null);
+    if (!preview) return reply.code(404).send({ error: "This photo can't be previewed" });
+    return sendDiskFile(req, reply, preview, { contentType: "image/jpeg", cacheControl: "private, max-age=3600" });
   });
 
   app.get<{ Params: { id: string } }>("/api/media/:id/original", async (req, reply) => {
-    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id } });
+    const item = await prisma.mediaItem.findUnique({ where: { id: req.params.id }, select: { relPath: true, fileName: true } });
     if (!item) return reply.code(404).send();
-    const abs = path.join(config.mediaRoot, item.relPath);
-    const ext = path.extname(item.relPath).toLowerCase();
-
-    // Chrome/Firefox refuse to play <video> sources served as
-    // "video/quicktime" even when the underlying codec (almost always
-    // H.264 for iPhone footage) is otherwise fully compatible — .mov and
-    // .mp4 are both just the ISO base media container, so relabeling is
-    // enough to unblock playback everywhere except genuinely HEVC-encoded
-    // clips, which only Safari decodes either way.
-    reply.header("Content-Type", ext === ".mov" ? "video/mp4" : mimeForExt(ext));
-    reply.header("Content-Disposition", contentDisposition("inline", item.fileName));
-    reply.header("Accept-Ranges", "bytes");
-
-    // Video/audio playback needs byte-range support to seek — without it
-    // the browser can only play from the start and, for a multi-hundred-MB
-    // file, may not visibly start playing at all until fully downloaded.
-    const range = req.headers.range;
-    const rangeMatch = typeof range === "string" ? /^bytes=(\d+)-(\d*)$/.exec(range) : null;
-    if (rangeMatch) {
-      const start = Number(rangeMatch[1]);
-      const end = rangeMatch[2] ? Number(rangeMatch[2]) : item.fileSize - 1;
-      if (start > end || end >= item.fileSize) {
-        reply.code(416).header("Content-Range", `bytes */${item.fileSize}`);
-        return reply.send();
-      }
-      reply.code(206);
-      reply.header("Content-Range", `bytes ${start}-${end}/${item.fileSize}`);
-      reply.header("Content-Length", String(end - start + 1));
-      return reply.send(createReadStream(abs, { start, end }));
-    }
-
-    reply.header("Content-Length", String(item.fileSize));
-    return reply.send(createReadStream(abs));
+    return sendDiskFile(req, reply, path.join(config.mediaRoot, item.relPath), {
+      contentType: playableMime(path.extname(item.relPath)),
+      disposition: contentDisposition("inline", item.fileName),
+    });
   });
 
   /**

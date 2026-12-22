@@ -18,7 +18,10 @@ import { formatDate } from "../lib/format";
 function parseServiceArea(raw: string | null): GeoJSON.GeoJsonObject | null {
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as GeoJSON.GeoJsonObject;
+    const geojson = JSON.parse(raw) as GeoJSON.GeoJsonObject;
+    L.geoJSON(geojson); // throws on JSON that isn't GeoJSON, which would otherwise take the whole page down
+    extractLatLngs(geojson);
+    return geojson;
   } catch {
     return null;
   }
@@ -156,9 +159,11 @@ export default function MapView() {
                 data={geojson}
                 pathOptions={{ color: asset.assetType?.color ?? "#1d4ed8", weight: 2, fillOpacity: 0.15 }}
                 onEachFeature={(_feature, layer) => {
-                  layer.bindPopup(
-                    `<div class="text-sm"><div class="font-medium">${asset.name} — service area</div></div>`,
-                  );
+                  // Set as text, not HTML: an asset name isn't markup.
+                  const label = document.createElement("div");
+                  label.className = "text-sm font-medium";
+                  label.textContent = `${asset.name} — service area`;
+                  layer.bindPopup(label);
                 }}
               />
             ))}

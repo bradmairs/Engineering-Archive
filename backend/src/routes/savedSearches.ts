@@ -12,8 +12,9 @@ export default async function savedSearchRoutes(app: FastifyInstance) {
   app.post<{ Body: { name?: string; scope?: string; params?: Record<string, unknown> } }>(
     "/api/saved-searches",
     async (req, reply) => {
-      const { name, scope, params } = req.body ?? {};
-      if (!name || !scope || !params) {
+      const { scope, params } = req.body;
+      const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+      if (!name || typeof scope !== "string" || !scope || !params || typeof params !== "object") {
         reply.code(400).send({ error: "name, scope and params required" });
         return;
       }

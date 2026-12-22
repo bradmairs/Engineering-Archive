@@ -1,13 +1,11 @@
 import type { FastifyInstance } from "fastify";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { fileDocumentData } from "../services/fileIngest.js";
 import { DRAWING_INCLUDE, type DrawingFilters, findDrawings } from "../services/drawingQuery.js";
 import { type DrawingData, InvalidDrawing, parseDrawing, titleFromFileName, toPrisma } from "../services/drawingInput.js";
-import { pdfPageCount, queueSetProcessing } from "../services/drawingSets.js";
+import { hideTrashedFile } from "../services/liveFile.js";
 import { receiveFileUpload, UploadError } from "../services/fileUpload.js";
+import { saveDrawing } from "../services/saveUpload.js";
 
 export const DEFAULT_DISCIPLINES = ["civil", "mechanical", "electrical", "structural", "process", "instrumentation", "architectural"];
 export const DEFAULT_STATUSES = ["draft", "for approval", "issued for construction", "as built", "superseded"];
@@ -20,7 +18,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
   app.get("/api/drawings/facets", async () => {
     const [rows, unlinkedFiles] = await Promise.all([
       prisma.drawing.findMany({ select: { discipline: true, status: true } }),
-      prisma.fileDocument.count({ where: { category: "drawing", drawing: null } }),
+      prisma.fileDocument.count({ where: { category: "drawing", drawing: null, deletedAt: null } }),
     ]);
     const collect = (defaults: string[], used: (string | null)[]) =>
       [...new Set([...defaults, ...used.filter((v): v is string => !!v)])].sort((a, b) => a.localeCompare(b));
@@ -35,7 +33,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { q?: string } }>("/api/drawings/available-files", async (req) => {
     const term = req.query.q?.trim();
     return prisma.fileDocument.findMany({
-      where: { drawing: null, ...(term ? { OR: [{ fileName: { contains: term } }, { relPath: { contains: term } }] } : {}) },
+      where: { drawing: null, deletedAt: null, ...(term ? { OR: [{ fileName: { contains: term } }, { relPath: { contains: term } }] } : {}) },
       select: { id: true, fileName: true, relPath: true, category: true },
       orderBy: [{ category: "asc" }, { relPath: "asc" }],
       take: 200,
@@ -52,7 +50,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
           orderBy: { revision: "asc" },
         })
       : [];
-    return { ...drawing, revisions };
+    return { ...hideTrashedFile(drawing), revisions };
   });
 
   app.post<{ Body: Record<string, unknown> }>("/api/drawings", async (req, reply) => {
@@ -84,64 +82,14 @@ export default async function drawingRoutes(app: FastifyInstance) {
       if (err instanceof UploadError) return reply.code(err.statusCode).send({ error: err.message });
       throw err;
     }
-    const { fields, saved } = upload;
-
-    let data: DrawingData;
-    let typedBody: Record<string, unknown> = {};
-    try {
-      let body: Record<string, unknown> = {};
-      try {
-        body = fields.data ? JSON.parse(fields.data) : {};
-      } catch {
-        throw new InvalidDrawing("data must be JSON");
-      }
-      typedBody = body;
-      const fileName = path.basename(saved.relPath);
-      data = await parseDrawing({ title: titleFromFileName(fileName), ...body, fileId: undefined }, { creating: true });
-    } catch (err) {
-      await fs.rm(saved.absPath, { force: true });
-      if (err instanceof InvalidDrawing) return reply.code(400).send({ error: err.message });
-      throw err;
-    }
-
-    const fileData = await fileDocumentData(saved.absPath, saved.relPath, await fs.stat(saved.absPath));
-
-    // A PDF with several sheets is a drawing set: split it into one drawing per sheet, the same as a set upload.
-    if (path.extname(saved.relPath).toLowerCase() === ".pdf" && (await pdfPageCount(saved.absPath)) > 1) {
-      const typedTitle = typeof typedBody.title === "string" ? typedBody.title.trim() : "";
-      const setFile = await prisma.fileDocument.create({
-        data: { relPath: saved.relPath, ...fileData, category: "drawing set", needsReview: false },
-      });
-      const set = await prisma.drawingSet.create({
-        data: { name: typedTitle || titleFromFileName(setFile.fileName), file: { connect: { id: setFile.id } } },
-      });
-      await logAction(req, "drawing-set.upload", "DrawingSet", set.id, { relPath: setFile.relPath, via: "drawing upload" });
-      void queueSetProcessing(set.id, { assetTypeIds: data.assetTypeIds ?? [], assetIds: data.assetIds ?? [] });
-      return reply.code(202).send({ ...set, kind: "set" });
-    }
-
-    const file = await prisma.fileDocument.create({
-      data: {
-        relPath: saved.relPath,
-        ...fileData,
-        category: "drawing",
-        assetId: data.assetIds?.length === 1 ? data.assetIds[0] : fileData.assetId,
-        description: data.title,
-        needsReview: false,
-      },
-    });
-    const drawing = await prisma.drawing.create({
-      data: toPrisma({ ...data, fileId: file.id }, "create") as Parameters<typeof prisma.drawing.create>[0]["data"],
-      include: DRAWING_INCLUDE,
-    });
-    await logAction(req, "drawing.upload", "Drawing", drawing.id, { title: drawing.title, relPath: file.relPath });
-    return reply.code(201).send(drawing);
+    const result = await saveDrawing(req, upload);
+    return reply.code("kind" in result ? 202 : 201).send(result);
   });
 
   /** Makes a drawing for every drawing-typed file that isn't one yet, carrying over its asset. */
   app.post("/api/drawings/import-files", async (req) => {
     const files = await prisma.fileDocument.findMany({
-      where: { category: "drawing", drawing: null },
+      where: { category: "drawing", drawing: null, deletedAt: null },
       select: { id: true, fileName: true, description: true, revisionLabel: true, assetId: true },
     });
     for (const f of files) {
@@ -174,7 +122,7 @@ export default async function drawingRoutes(app: FastifyInstance) {
       include: DRAWING_INCLUDE,
     });
     await logAction(req, "drawing.update", "Drawing", drawing.id, { title: drawing.title, fields: Object.keys(data) });
-    return drawing;
+    return hideTrashedFile(drawing);
   });
 
   /** Removes the drawing record only — its file stays on the files volume and in Files. */

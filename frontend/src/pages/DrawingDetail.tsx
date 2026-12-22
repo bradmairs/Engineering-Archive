@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { Drawing, DrawingInput, DrawingSet } from "../api/types";
 import NewAssetInline from "../components/NewAssetInline";
+import DrawingMarkup from "../components/DrawingMarkup";
 import ObsidianNotes from "../components/ObsidianNotes";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, titleCase } from "../lib/format";
@@ -182,7 +183,7 @@ function DrawingForm({ drawing, onDone }: { drawing?: Drawing; onDone: (saved?: 
         {fileChoice === "upload" && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={LABEL}>File (PDF, image, DWG… up to 100 MB)</label>
+              <label className={LABEL}>File (PDF, DWG…)</label>
               <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="w-full text-sm" />
             </div>
             <div>
@@ -393,6 +394,9 @@ export default function DrawingDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAdmin } = useAuth();
+  const [view, setView] = useState<"drawing" | "pins">("drawing");
+  const { data: pins } = useQuery({ queryKey: ["drawing-pins", id], queryFn: () => api.drawings.pins.list(id!), enabled: !!id && id !== "new" });
+  const pinCount = pins?.pins.filter((p) => !p.resolved).length ?? 0;
   const [editing, setEditing] = useState(false);
   const isNew = !id;
 
@@ -462,6 +466,7 @@ export default function DrawingDetail() {
     );
   }
 
+  const canMarkUp = !!drawing.file && /\.pdf$/i.test(drawing.file.fileName);
   const canPreview = drawing.file && PREVIEWABLE.test(drawing.file.fileName);
 
   return (
@@ -521,8 +526,25 @@ export default function DrawingDetail() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="glass min-w-0 overflow-hidden rounded-lg">
-          {!drawing.file ? (
+        <div className="glass min-w-0 self-start overflow-hidden rounded-lg">
+          {canMarkUp && (
+            <div role="tablist" className="flex gap-1 border-b border-slate-200 p-2 text-sm dark:border-slate-800">
+              {(["drawing", "pins"] as const).map((t) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={view === t}
+                  onClick={() => setView(t)}
+                  className={`rounded-full px-3 py-1 font-medium ${view === t ? "bg-brand-600 text-white" : "text-slate-600 dark:text-slate-300"}`}
+                >
+                  {t === "drawing" ? "Drawing" : `Pins${pinCount ? ` (${pinCount})` : ""}`}
+                </button>
+              ))}
+            </div>
+          )}
+          {canMarkUp && view === "pins" ? (
+            <DrawingMarkup drawingId={drawing.id} assetIds={drawing.assets.map((a) => a.id)} />
+          ) : !drawing.file ? (
             <p className="p-6 text-sm text-slate-500">
               No file linked{isAdmin ? " — use Edit to upload one or pick one from the archive." : "."}
             </p>

@@ -33,15 +33,17 @@ async function ocrImage(imagePath: string): Promise<string> {
   return text.trim();
 }
 
-/** Rasterizes the first `maxPages` pages of a PDF to JPEGs via `pdftoppm` (poppler-utils), in a scratch temp dir. */
-function pdfToImages(pdfPath: string, maxPages: number): Promise<string[]> {
+/** Rasterizes the first `maxPages` pages of a PDF to JPEGs via `pdftoppm` (poppler-utils), into `tmpDir`. */
+function pdfToImages(pdfPath: string, maxPages: number, tmpDir: string): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    const tmpDir = path.join(os.tmpdir(), `ocr-${randomUUID()}`);
     const prefix = path.join(tmpDir, "page");
 
     fs.mkdir(tmpDir, { recursive: true })
       .then(() => {
-        const proc = spawn("pdftoppm", ["-jpeg", "-r", "150", "-f", "1", "-l", String(maxPages), pdfPath, prefix]);
+        const proc = spawn("pdftoppm", ["-jpeg", "-r", "150", "-f", "1", "-l", String(maxPages), pdfPath, prefix], {
+          stdio: "ignore",
+          timeout: 120_000,
+        });
         proc.on("error", reject); // pdftoppm not installed
         proc.on("close", async (code) => {
           if (code !== 0) {
@@ -79,18 +81,16 @@ export async function extractOcrText(absPath: string, ext: string): Promise<stri
     }
 
     if (ext === ".pdf") {
-      const pageImages = await pdfToImages(absPath, config.ocrMaxPdfPages);
-      const texts: string[] = [];
-      for (const imagePath of pageImages) {
-        texts.push(await ocrImage(imagePath));
+      const tmpDir = path.join(os.tmpdir(), `ocr-${randomUUID()}`);
+      try {
+        const texts: string[] = [];
+        for (const imagePath of await pdfToImages(absPath, config.ocrMaxPdfPages, tmpDir)) {
+          texts.push(await ocrImage(imagePath));
+        }
+        return texts.join("\n\n").trim() || null;
+      } finally {
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
       }
-      // Best-effort cleanup of the scratch dir; a leftover temp file here
-      // and there isn't worth failing the whole extraction over.
-      if (pageImages.length) {
-        await fs.rm(path.dirname(pageImages[0]), { recursive: true, force: true }).catch(() => undefined);
-      }
-      const combined = texts.join("\n\n").trim();
-      return combined || null;
     }
 
     return null; // unsupported type (.docx, .xlsx, etc.) — not attempted

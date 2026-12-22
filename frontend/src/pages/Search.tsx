@@ -8,6 +8,25 @@ import MediaCard from "../components/MediaCard";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, titleCase } from "../lib/format";
 
+/** The words around a match inside a document, with the match marked. */
+function TextMatch({ text, q }: { text: string | null; q: string }) {
+  if (!text) return null;
+  const at = text.toLowerCase().indexOf(q.toLowerCase());
+  return (
+    <p className="w-full text-xs text-slate-500">
+      {at < 0 ? (
+        text
+      ) : (
+        <>
+          {text.slice(0, at)}
+          <mark className="rounded bg-amber-200 px-0.5 text-slate-900">{text.slice(at, at + q.length)}</mark>
+          {text.slice(at + q.length)}
+        </>
+      )}
+    </p>
+  );
+}
+
 export default function Search() {
   const [params, setParams] = useSearchParams();
   const { isAdmin } = useAuth();
@@ -154,6 +173,7 @@ export default function Search() {
                     {d.assets.length > 0 && (
                       <span className="text-xs text-slate-500">· {d.assets.map((a) => a.name).join(", ")}</span>
                     )}
+                    <TextMatch text={d.textMatch} q={q} />
                   </li>
                 ))}
               </ul>
@@ -183,6 +203,7 @@ export default function Search() {
                             {f.fileName}
                           </a>
                           {f.asset && <span className="ml-2 text-xs text-slate-500">{f.asset.name}</span>}
+                          <TextMatch text={f.textMatch} q={q} />
                         </td>
                         <td className="px-3 py-2">{f.category}</td>
                         <td className="px-3 py-2">{formatBytes(f.fileSize)}</td>

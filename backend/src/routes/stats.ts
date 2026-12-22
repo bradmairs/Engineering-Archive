@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
+import { intParam } from "../utils/paging.js";
 
 async function diskUsage(mountPath: string): Promise<{ freeBytes: number; totalBytes: number } | null> {
   try {
@@ -36,11 +37,11 @@ export default async function statsRoutes(app: FastifyInstance) {
       prisma.mediaItem.count({ where: { deletedAt: null, kind: "VIDEO" } }),
       prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
       prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
-      prisma.fileDocument.count(),
-      prisma.fileDocument.count({ where: { needsReview: true } }),
+      prisma.fileDocument.count({ where: { deletedAt: null } }),
+      prisma.fileDocument.count({ where: { deletedAt: null, needsReview: true } }),
       prisma.asset.count({ where: { deletedAt: null } }),
       prisma.assetType.findMany({
-        select: { id: true, label: true, color: true, _count: { select: { assets: true } } },
+        select: { id: true, label: true, color: true, _count: { select: { assets: { where: { deletedAt: null } } } } },
       }),
       prisma.mediaItem.count({ where: { deletedAt: null, aiAnalyzedAt: { not: null } } }),
       prisma.mediaItem.count({ where: { deletedAt: null, aiSuggestedName: { not: null } } }),
@@ -73,15 +74,15 @@ export default async function statsRoutes(app: FastifyInstance) {
    * getTimezoneOffset()), the latest photos/videos and drawings.
    */
   app.get<{ Querystring: { days?: string; tzOffset?: string } }>("/api/stats/activity", async (req) => {
-    const days = Math.min(90, Math.max(7, Number(req.query.days) || 30));
-    const offsetMs = (Number(req.query.tzOffset) || 0) * 60_000;
+    const days = intParam(req.query.days, 30, 7, 90);
+    const offsetMs = intParam(req.query.tzOffset, 0, -900, 900) * 60_000;
     const localDay = (d: Date) => new Date(d.getTime() - offsetMs).toISOString().slice(0, 10);
     const todayLocal = localDay(new Date());
     const start = new Date(Date.parse(`${todayLocal}T00:00:00Z`) + offsetMs - (days - 1) * 86_400_000);
 
     const [media, files, drawings, recentMedia, recentDrawings] = await Promise.all([
       prisma.mediaItem.findMany({ where: { deletedAt: null, importedAt: { gte: start } }, select: { importedAt: true } }),
-      prisma.fileDocument.findMany({ where: { importedAt: { gte: start } }, select: { importedAt: true } }),
+      prisma.fileDocument.findMany({ where: { deletedAt: null, importedAt: { gte: start } }, select: { importedAt: true } }),
       prisma.drawing.findMany({ where: { createdAt: { gte: start } }, select: { createdAt: true } }),
       prisma.mediaItem.findMany({
         where: { deletedAt: null, thumbnailPath: { not: null } },
@@ -116,7 +117,7 @@ export default async function statsRoutes(app: FastifyInstance) {
   app.get("/api/stats/storage", async () => {
     const [mediaTotal, fileTotal, mediaByAsset, fileByAsset, mediaDisk, filesDisk] = await Promise.all([
       prisma.mediaItem.aggregate({ where: { deletedAt: null }, _sum: { fileSize: true } }),
-      prisma.fileDocument.aggregate({ _sum: { fileSize: true } }),
+      prisma.fileDocument.aggregate({ where: { deletedAt: null }, _sum: { fileSize: true } }),
       prisma.mediaItem.groupBy({
         by: ["assetId"],
         where: { deletedAt: null, assetId: { not: null } },
@@ -124,7 +125,7 @@ export default async function statsRoutes(app: FastifyInstance) {
       }),
       prisma.fileDocument.groupBy({
         by: ["assetId"],
-        where: { assetId: { not: null } },
+        where: { deletedAt: null, assetId: { not: null } },
         _sum: { fileSize: true },
       }),
       diskUsage(config.mediaRoot),

@@ -1,14 +1,16 @@
-import { createReadStream, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import PDFDocument from "pdfkit";
+import sharp from "sharp";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
 import { contentDisposition } from "../utils/contentDisposition.js";
-import { parseDate } from "../utils/validate.js";
+import { sendDiskFile } from "../utils/sendFile.js";
+import { parseDate, rangeEnd, rangeStart } from "../utils/validate.js";
 
 function sanitizeAssetName(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, "_").trim() || "asset";
@@ -61,8 +63,12 @@ async function writeReportPdf(destPath: string, { asset, items, notes, from, to 
     const exists = await fs.access(abs).then(() => true, () => false);
     if (!exists) continue;
 
+    // Read first: an unreadable thumbnail skips its page instead of failing the whole report.
+    const image = await sharp(abs).jpeg({ quality: 90 }).toBuffer().catch(() => null);
+    if (!image) continue;
+
     doc.addPage();
-    doc.image(abs, { fit: [500, 550], align: "center" });
+    doc.image(image, { fit: [500, 550], align: "center" });
     doc.moveDown(0.5);
     doc.fontSize(10).fillColor("#64748b");
     doc.text(item.fileName);
@@ -123,7 +129,7 @@ export default async function reportRoutes(app: FastifyInstance) {
           deletedAt: null,
           kind: "PHOTO",
           ...(from || to
-            ? { capturedAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
+            ? { capturedAt: { ...(from ? { gte: rangeStart(from) } : {}), ...(to ? { lte: rangeEnd(to) } : {}) } }
             : {}),
         },
         orderBy: { capturedAt: "asc" },
@@ -165,12 +171,10 @@ export default async function reportRoutes(app: FastifyInstance) {
     if (!report) return reply.code(404).send({ error: "not found" });
 
     const absPath = path.join(config.reportsDir, report.fileName);
-    const exists = await fs.access(absPath).then(() => true, () => false);
-    if (!exists) return reply.code(404).send({ error: "Report file is missing on disk" });
-
-    reply.header("Content-Type", "application/pdf");
-    reply.header("Content-Disposition", contentDisposition("attachment", `${sanitizeAssetName(report.title)}.pdf`));
-    return reply.send(createReadStream(absPath));
+    return sendDiskFile(req, reply, absPath, {
+      contentType: "application/pdf",
+      disposition: contentDisposition("attachment", `${sanitizeAssetName(report.title)}.pdf`),
+    });
   });
 
   app.delete<{ Params: { id: string } }>("/api/site-visit-reports/:id", async (req, reply) => {

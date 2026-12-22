@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, apiErrorMessage } from "../api/client";
 import type { Asset } from "../api/types";
 import MediaCard from "../components/MediaCard";
+import InspectionHistory from "../components/InspectionHistory";
 import ObsidianNotes from "../components/ObsidianNotes";
 import { useAuth } from "../lib/AuthContext";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
@@ -162,7 +163,7 @@ export default function AssetDetail() {
   const [serviceArea, setServiceArea] = useState("");
   const [editing, setEditing] = useState(false);
 
-  const { data: asset } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
+  const { data: asset, isError: assetFailed } = useQuery({ queryKey: ["assets", id], queryFn: () => api.assets.get(id!), enabled: !!id });
 
   useEffect(() => {
     setIntervalDays(asset?.inspectionIntervalDays ? String(asset.inspectionIntervalDays) : "");
@@ -237,11 +238,6 @@ export default function AssetDetail() {
     },
   });
 
-  const markInspected = useMutation({
-    mutationFn: () => api.assets.markInspected(id!),
-    onSuccess: (updated) => queryClient.setQueryData(["assets", id], (prev: typeof asset) => ({ ...prev, ...updated })),
-  });
-
   const saveMaintenance = useMutation({
     mutationFn: () =>
       api.assets.update(id!, {
@@ -264,6 +260,7 @@ export default function AssetDetail() {
     },
   });
 
+  if (assetFailed) return <p className="text-slate-500">This asset isn't in the archive. It may have been deleted (check the Trash).</p>;
   if (!asset) return <p className="text-slate-500">Loading…</p>;
 
   const dueAt = asset.inspectionIntervalDays
@@ -318,7 +315,15 @@ export default function AssetDetail() {
             </a>
           )}
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {isAdmin && (
+            <Link to={`/upload?assetId=${asset.id}`} className="btn-primary">
+              Add photos
+            </Link>
+          )}
+          <Link to={`/assets/labels?id=${asset.id}`} className="btn-secondary">
+            QR label
+          </Link>
           {((media?.total ?? 0) > 0 || (files?.total ?? 0) > 0) && (
             <a
               href={api.assets.exportUrl(asset.id)}
@@ -349,6 +354,45 @@ export default function AssetDetail() {
           )}
         </div>
       </div>
+
+      <section className="glass mb-8 rounded-lg p-4">
+        <h2 className="mb-3 text-sm font-semibold">Inspections</h2>
+        {asset.inspectionIntervalDays ? (
+          <p className="mb-3 text-sm">
+            Inspect every {asset.inspectionIntervalDays} days — next due{" "}
+            <span className={overdue ? "font-medium text-red-600" : ""}>{formatDate(dueAt!.toISOString())}</span>
+            {overdue && " (overdue)"}.
+            {asset.lastInspectedAt && (
+              <span className="text-slate-500"> Last inspected {formatDate(asset.lastInspectedAt)}.</span>
+            )}
+          </p>
+        ) : (
+          <p className="mb-3 text-sm text-slate-500">No inspection schedule set for this asset.</p>
+        )}
+        {isAdmin && (
+          <div className="mb-4 flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-500">Inspect every (days)</label>
+              <input
+                type="number"
+                min={1}
+                value={intervalDays}
+                onChange={(e) => setIntervalDays(e.target.value)}
+                placeholder="e.g. 180"
+                className="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <button
+              onClick={() => saveMaintenance.mutate()}
+              disabled={saveMaintenance.isPending}
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              Save
+            </button>
+          </div>
+        )}
+        <InspectionHistory assetId={asset.id} />
+      </section>
 
       <section className="glass mb-8 rounded-lg p-4">
         <h2 className="mb-3 text-sm font-semibold">Site visit report</h2>
@@ -437,7 +481,14 @@ export default function AssetDetail() {
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold text-slate-500">Media ({media?.total ?? 0})</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-500">Media ({media?.total ?? 0})</h2>
+          {(media?.total ?? 0) > 1 && (
+            <Link to={`/compare?assetId=${asset.id}`} className="text-xs text-brand-600 hover:underline">
+              Before and after
+            </Link>
+          )}
+        </div>
         {media?.items.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {media.items.map((item) => (
@@ -518,53 +569,6 @@ export default function AssetDetail() {
       <div className="mt-8">
         <ObsidianNotes assetId={asset.id} />
       </div>
-
-      <section className="glass mt-8 rounded-lg p-4">
-        <h2 className="mb-3 text-sm font-semibold">Maintenance</h2>
-        {asset.inspectionIntervalDays ? (
-          <p className="mb-3 text-sm">
-            Inspect every {asset.inspectionIntervalDays} days — next due{" "}
-            <span className={overdue ? "font-medium text-red-600" : ""}>{formatDate(dueAt!.toISOString())}</span>
-            {overdue && " (overdue)"}.
-            {asset.lastInspectedAt && (
-              <span className="text-slate-500"> Last inspected {formatDate(asset.lastInspectedAt)}.</span>
-            )}
-          </p>
-        ) : (
-          <p className="mb-3 text-sm text-slate-500">No inspection schedule set for this asset.</p>
-        )}
-        {isAdmin && (
-          <div className="flex flex-wrap items-end gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Inspect every (days)</label>
-              <input
-                type="number"
-                min={1}
-                value={intervalDays}
-                onChange={(e) => setIntervalDays(e.target.value)}
-                placeholder="e.g. 180"
-                className="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-            <button
-              onClick={() => saveMaintenance.mutate()}
-              disabled={saveMaintenance.isPending}
-              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
-            >
-              Save
-            </button>
-            {asset.inspectionIntervalDays && (
-              <button
-                onClick={() => markInspected.mutate()}
-                disabled={markInspected.isPending}
-                className="rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
-              >
-                Mark inspected today
-              </button>
-            )}
-          </div>
-        )}
-      </section>
 
       {isAdmin && (
         <section className="glass mt-8 rounded-lg p-4">

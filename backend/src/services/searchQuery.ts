@@ -1,4 +1,6 @@
 import { prisma } from "../db.js";
+import { snippet } from "./documentText.js";
+import { MEDIA_LIST_SELECT } from "./mediaList.js";
 
 const RESULT_LIMIT = 15;
 
@@ -42,12 +44,13 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
           { aiDescription: { contains: q } },
         ],
       },
-      include: { asset: { include: { assetType: true } }, tags: { include: { tag: true } } },
+      select: MEDIA_LIST_SELECT,
       take: RESULT_LIMIT,
       orderBy: { capturedAt: "desc" },
     }),
     prisma.fileDocument.findMany({
       where: {
+        deletedAt: null,
         ...(dated ? { modifiedAt: dated } : {}),
         OR: [
           { fileName: { contains: q } },
@@ -55,9 +58,8 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
           { category: { contains: q } },
           { description: { contains: q } },
           { asset: { name: { contains: q } } },
-          // Best-effort OCR text (see services/ocr.ts) — lets a search
-          // match text that's actually inside a scanned drawing/PDF, not
-          // just its filename.
+          // The document's own text (or OCR for scans), so a search finds
+          // what's inside a drawing or PDF, not just its filename.
           { ocrText: { contains: q } },
         ],
       },
@@ -76,17 +78,29 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
           { address: { contains: q } },
           { assets: { some: { name: { contains: q } } } },
           { assetTypes: { some: { label: { contains: q } } } },
-          { file: { ocrText: { contains: q } } },
+          { file: { deletedAt: null, ocrText: { contains: q } } },
+          { pins: { some: { text: { contains: q } } } },
         ],
       },
       include: {
         assetTypes: { select: { id: true, label: true, color: true } },
         assets: { where: { deletedAt: null }, select: { id: true, name: true } },
+        file: { select: { ocrText: true, deletedAt: true } },
+        pins: { where: { text: { contains: q } }, select: { text: true }, take: 1 },
       },
       take: RESULT_LIMIT,
       orderBy: [{ drawingNumber: "asc" }, { title: "asc" }],
     }),
   ]);
 
-  return { query: q, assets, media, files, drawings };
+  return {
+    query: q,
+    assets,
+    media,
+    files: files.map((f) => ({ ...f, ocrText: f.ocrText?.slice(0, 200) ?? null, textMatch: snippet(f.ocrText, q) })),
+    drawings: drawings.map(({ file, pins, ...d }) => ({
+      ...d,
+      textMatch: snippet(pins[0]?.text, q) ?? (file?.deletedAt ? null : snippet(file?.ocrText, q)),
+    })),
+  };
 }

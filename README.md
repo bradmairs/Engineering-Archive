@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.4.1** ([release notes](docs/releases/2.4.1.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.8.0** ([release notes](docs/releases/2.8.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -27,6 +27,14 @@ CI is green; a version bump tags and publishes the release ([docs/releases.md](d
     from your NAS).
   - `APP_DATA_DIR` — the app's own SQLite database and generated thumbnail
     cache (a local Docker volume, not on the NAS).
+
+### When the NAS is offline
+
+A scan never treats an unreachable NAS as "everything was deleted". If the
+folder is empty or can't be read, the scan fails, says so and changes nothing.
+If more than half the archive (and at least 20 items) is missing, nothing is
+removed until you confirm it from the scan button. A file that was moved or
+renamed on the NAS is recognised by its content and keeps its record.
 
 ### Auto-sorting
 
@@ -91,9 +99,8 @@ Beyond the one-at-a-time flow:
   at images, samples sheet names and cell text from Excel files (and body
   text from Word/PowerPoint), and for any other type tidies up the current
   filename.
-- **Delete file permanently** — removes the file from the files volume and
-  the archive after a confirmation. Files have no trash, so this can't be
-  undone.
+- **Delete file** — moves it to the [Trash](#trash--recovering-deleted-items).
+  It stays on the files volume until it's deleted from there.
 
 Audit-log entries: `file.move`, `file.reassign`, `file.recategorize`,
 `file.delete`.
@@ -142,9 +149,14 @@ and new value.
 The search box in the top nav (`GET /api/search?q=`) looks across assets
 (name, description, address), media (filename, path, camera/lens, reverse-
 geocoded location, tags, and its asset's name), files (filename, path,
-category, description, OCR text, and its asset's name) and drawings (number,
-title, description, discipline, linked assets/asset types, and their file's
-OCR text) in one query, grouped on a single results page.
+category, description, the text inside it, and its asset's name) and drawings (number,
+title, description, discipline, linked assets/asset types, pinned notes, and
+the text inside their file) in one query, grouped on a single results page.
+When the match is inside a document, the words around it are shown.
+
+Text inside PDFs, Word, Excel, PowerPoint and text files is read on a files
+scan, with nothing to turn on: most CAD drawings already contain theirs. Only
+scanned paper needs [OCR](#ocr-searchable-scanned-documents).
 
 With AI enabled (see [AI analysis](#ai-photovideo-analysis-optional)), the
 results page offers **Ask the AI instead**: your Ollama model turns a
@@ -200,14 +212,24 @@ particular asset type.
 
 ### Mobile upload
 
-The **Upload** page lets you capture or pick photos/videos straight from
-your phone's browser (`capture="environment"` opens the camera directly on
-mobile) and push them into the archive over your normal login — no need to
-plug in the phone and wait for the next scan. "Attach my current location"
-uses the browser's Geolocation API so GPS-based auto-sorting still applies
-even though there's no EXIF GPS tag from typical browser camera captures.
-Files land under `MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up
-front or leave it for the Review queue.
+The **Upload** page takes photos and videos straight from your phone or
+computer: the camera or your photo library. They land under
+`MEDIA_ROOT/Mobile Uploads/<date>/`; assign an asset up front or leave it for
+Media Review. "Attach my current location" adds GPS for photos without it, so
+auto-sorting still works.
+
+Uploads go up in pieces, so size isn't limited by one request (`UPLOAD_MAX_MB`,
+10 GB by default). After a dropped connection, a reload or a server restart
+they carry on from where they stopped.
+
+**No signal on site?** Photos wait on the device and upload by themselves when
+there's a connection and the archive is open. A strip under the menu shows how
+many are waiting.
+
+- Opening the app with no signal needs HTTPS (browsers require it), and one
+  visit beforehand while connected. Add it to your home screen: iPhones may
+  clear waiting photos of a site you only visit in Safari.
+- Until they upload, the device has the only copy.
 
 ### Uploading files
 
@@ -226,16 +248,16 @@ Files are indexed exactly as a scan would index them (checksum, OCR when
 enabled, folder-name asset matching). Choosing an asset marks them reviewed;
 otherwise they wait in File Review like scanned files. A file with the same
 name already in that folder is never overwritten — the upload gets a `-2`
-suffix. Up to 100 MB per file; photos/videos go through the other tab.
+suffix. Photos/videos go through the other tab. Large files resume the same way.
 
 ### Site visit reports
 
-Each asset's detail page has a "Site visit report" form — pick an optional
-date range and add free-text notes, and it generates a PDF (via
-[pdfkit](https://pdfkit.org/)) with your notes on the cover page followed by
-one page per photo in that range, built on demand from whatever's already
-in the archive. Nothing about the report itself is saved — regenerate it
-any time with different notes or a different range.
+From an asset's detail page (admins generate; anyone signed in can view and
+download), pick an optional date range, add notes and click "Generate PDF".
+It builds a PDF of that asset's photos (a cover page with your notes, then one
+page per photo) and **saves it** under the asset. Past reports are listed
+there with who made them and when, a download link, and an admin-only delete
+button. Permanently deleting an asset also deletes its saved reports.
 
 ## Integrations
 
@@ -403,19 +425,19 @@ unaffected — they authenticate with their own API key (see
 
 Any login (admin or viewer) can turn on TOTP-based two-factor authentication
 from their own **Account** page — it's self-service, not something an admin
-sets up for someone else. Click "Enable", add the shown setup key to an
+sets up for someone else. Click "Enable", scan the QR code (or type the key) with an
 authenticator app (Google Authenticator, 1Password, Authy, anything that
 speaks standard TOTP — RFC 6238, 30-second codes), then confirm with the
-6-digit code it shows. There's no QR code rendered; type the key in manually
-or follow the `otpauth://` link, which most authenticator apps also accept
-pasted directly.
+6-digit code it shows.
 
 Once enabled, logging in is two steps: password first, then the current
 code from your authenticator app — no session is created until both are
-right. Turning it back off requires your current password. Losing access to
-your authenticator app with no fallback currently means asking an admin to
-reset your password won't help you back in on its own; this is a
-self-service feature with no recovery-code flow yet.
+right. Turning it back off requires your current password.
+
+**Recovery codes**: turning it on shows ten one-time codes. Save them somewhere
+other than your phone; any of them works in place of the 6-digit code. The
+Account page shows how many are left and makes new ones. If someone loses both
+the app and their codes, an admin can use **Reset 2FA** on the Users page.
 
 ## Security
 
@@ -546,17 +568,6 @@ time to the very first scan of a large backlog. If Ollama is unreachable or
 times out, the photo is just left un-analyzed and retried on the next scan
 — it never fails the scan itself.
 
-## Site visit reports
-
-From an asset's detail page (admin only to generate; anyone can view/
-download), fill in an optional date range and notes and click "Generate
-PDF" — it builds a PDF of that asset's photos (cover page with your notes,
-one page per photo) and **saves it** as a record under that asset, rather
-than just streaming a throwaway download like before. Past reports are
-listed underneath with who generated them and when, a download link, and
-an admin-only delete button. Deleting an asset also deletes its saved
-reports.
-
 ## Drawings
 
 The **Drawings** page is the archive's drawing register. Each drawing has a
@@ -616,6 +627,13 @@ Search and filters (asset type, discipline, status) are on the Drawings page;
 `/drawings?assetTypeId=…` and `?assetId=…` links filter by type or site.
 Viewers can browse and download; adding and editing is admin-only.
 
+### Pins on a drawing
+
+A PDF drawing has a **Pins** tab. Choose "Add a pin", tap a spot, and write a
+note, attach a photo, or both. Drag a pin to move it, zoom up to 400%, and mark
+pins done when they're dealt with. Search finds their text. Pins are kept beside
+the drawing: the PDF is never changed, and each revision has its own.
+
 ### Obsidian notes
 
 Assets and drawings each have an **Obsidian notes** panel linking to notes
@@ -633,18 +651,60 @@ documents.
 
 ## Backup & disaster recovery
 
-The **Users** page (admin-only) has a "Download database backup" link —
-it triggers `GET /api/backup`, which uses SQLite's `VACUUM INTO` to take a
-consistent snapshot of the live database (safe even with concurrent
-writes; never a raw file copy, which could catch SQLite mid-write) and
-streams it down as a timestamped `.db` file. This only backs up the
-database (assets, tags, users, audit log, saved searches, report/API-key
-metadata) — your actual media and file originals live on the NAS volumes
-you mounted at `MEDIA_ROOT`/`FILES_ROOT` and should be backed up by
-whatever already backs up that storage (the database alone is enough to
-lose everything organizationally if it's gone, even with the files intact
-on disk). Keep at least one copy of both somewhere other than the NAS this
-app runs on.
+The database (assets, tags, reviews, drawings, users, audit log) is backed up
+**every night to the NAS**, into `Siris Archive Backups` on the files volume.
+Each backup is a complete copy, checked before it's kept, then compressed.
+Saved site visit report PDFs are copied there too. The newest `BACKUP_KEEP`
+(30) are kept. If the server was off overnight, it catches up when it's back.
+
+The **System** page (admins) lists the backups, has **Back up now**, and lets
+you download a copy. To store them elsewhere, mount that folder into the
+backend container and set `BACKUP_DIR` to it.
+
+- Backups hold password hashes and 2FA secrets, so limit who can open the folder.
+- Your photos and files are on the NAS itself. Back the NAS up as well, and keep
+  one copy of everything somewhere else.
+
+### Restoring
+
+From the folder with `docker-compose.yml`, with the backup's own file name:
+
+```sh
+docker compose stop backend
+docker compose run --rm --no-deps --entrypoint sh backend -c '
+  set -e
+  cp /data/app/archive.db /data/app/archive-before-restore.db || true
+  gunzip -c "/data/files/Siris Archive Backups/archive-2026-12-21-020000.db.gz" > /data/app/restored.db
+  rm -f /data/app/archive.db-journal /data/app/archive.db-wal /data/app/archive.db-shm
+  mv /data/app/restored.db /data/app/archive.db
+  mkdir -p /data/app/reports
+  cp -n "/data/files/Siris Archive Backups/reports/"*.pdf /data/app/reports/ 2>/dev/null || true'
+docker compose start backend
+```
+
+The database it replaces is kept as `archive-before-restore.db`. A backup from
+an older version is updated automatically on start. Thumbnails aren't in the
+backup: after restoring onto a new server, run a media scan to make them again.
+
+## Alerts
+
+The archive can message you when:
+
+- the NAS drops out, or comes back
+- a scan or nightly backup fails
+- a disk is nearly full (under 5% free)
+- an inspection becomes overdue
+
+Each problem is sent once, with another message when it's fixed. Everything
+also shows on the System page and the Dashboard.
+
+- **Phone**: install the free [ntfy](https://ntfy.sh) app, subscribe to a topic
+  with a long, hard-to-guess name, and set `ALERT_NTFY_URL`, e.g.
+  `https://ntfy.sh/my-archive-x7k2p9`. Anyone who knows the name can read it;
+  a self-hosted ntfy with `ALERT_NTFY_TOKEN` is private.
+- **Email**: set `ALERT_EMAIL_TO` and the `SMTP_*` settings from your provider.
+
+Restart, then use **Send a test alert** on the System page.
 
 ## Thumbnail/video quality & rotation
 
@@ -661,7 +721,8 @@ app runs on.
 
 ## OCR (searchable scanned documents)
 
-Set `OCR_ENABLED=true` to extract text from scanned drawings/documents
+PDFs that already contain text are searchable without this. For scanned paper,
+set `OCR_ENABLED=true` to extract text from scanned drawings/documents
 (images and PDFs) as they're scanned into the **Files** area, so a
 scanned-and-not-typed document becomes findable by its contents in
 [Search](#search) and the Files page. Runs fully offline — the English
@@ -699,7 +760,7 @@ elsewhere:
 ## Trash & recovering deleted items
 
 Deleting a photo/video (from Duplicates, a media detail page, or a bulk
-selection) or an asset doesn't remove it right away — it's moved to
+selection), a file (from Files or File Review) or an asset doesn't remove it right away — it's moved to
 **Trash** (admin-only, linked from the nav bar) instead. From there you can:
 
 - **Restore** it, putting it right back where it was.
@@ -784,12 +845,28 @@ The Dashboard is a page of widgets:
 - **Inspections** — for any asset with a maintenance interval set (see
   below), the ones coming up soonest, with overdue ones called out.
 
-An asset's detail page has a **Maintenance** section (admin-editable) to
-set "inspect every N days" and record a "Mark inspected today" whenever a
-site visit happens — there's no separate inspection log, just a running
-next-due date computed from the interval and the last time it was marked.
-Leave the interval unset for assets that don't need scheduled inspections;
-they simply don't show up in the widget.
+### Inspections
+
+An asset's page has an **Inspections** section. Admins set "inspect every N
+days" and record each visit: the date, a condition from 1 (very good) to 5
+(very poor), notes, and photos already on the asset. Everything stays as a
+dated history that can be edited, and the next due date follows the newest one.
+Leave the interval unset for assets that don't need a schedule. Overdue ones
+also send an [alert](#alerts).
+
+### Before and after
+
+**Before and after** on an asset with two or more photos lays one over the
+other with a divider to drag, or shows them side by side. It starts with the
+oldest and newest; pick any others underneath. In the Gallery, select two
+photos and choose **Compare**.
+
+### QR labels
+
+**Assets → QR labels** prints a label for every asset (or pick a type, or one
+asset from its own page). Scanning it with a phone camera opens that asset,
+after signing in, ready to add photos or record an inspection. Labels carry the
+address you have open when you print, so print from the address your phone uses.
 
 ## Correcting a photo's location on the map
 
@@ -851,17 +928,18 @@ isn't an offline-capable app, just an installable one).
 
 ## Native apps (As-Built)
 
-[**As-Built**](https://github.com/bradmairs/As-Built) is the native iPhone, iPad and Mac app for this archive (SwiftUI).
-It signs in to this server with the same accounts, two-factor codes and roles, and uses the same REST API, so the server
-needs no extra setup. It adds the camera, Photos, Quick Look, Maps and Files.
+[**As-Built**](https://github.com/bradmairs/As-Built) is this archive rebuilt as **server-free** native apps for iPhone,
+iPad and Mac (SwiftUI), for the App Store, the way SETSTRA was built from SirisGym. It doesn't connect to this server:
+the archive lives on the person's devices and syncs through their own iCloud, and what this server does (metadata,
+thumbnails, OCR, asset matching, drawing sets, search) runs on the device.
 
-The two are kept in step. Every release here opens a "Port Engineering Archive x.y.z" issue in As-Built, with these
-release notes. Each release note's **As-Built** section says what the native apps need. As-Built's `PARITY.md` lists
-what is native and what stays web-only.
+The two are kept in step. After every release here, As-Built's `scripts/upstream-check.sh` opens a "Port Engineering
+Archive x.y.z" issue there, with these release notes. Each release note's **As-Built** section says what the native
+apps need. As-Built's `PARITY.md` lists what is native and what has no equivalent without a server.
 
 ## Local development
 
-Requires Node 20+.
+Requires Node 22+.
 
 ```bash
 # Backend
@@ -911,6 +989,12 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |
 | `SESSION_TTL_DAYS`            | `30`                          | How long a login session lasts                           |
 | `COOKIE_SECURE`               | `false`                      | `true` only if always HTTPS; `auto` if both HTTPS and plain-HTTP LAN access |
+| `UPLOAD_MAX_MB`               | `10240`                       | Largest file the web app uploads, in MB (the ingest API stays at 100 MB) |
+| `BACKUP_ENABLED` / `BACKUP_HOUR` / `BACKUP_KEEP` | `true` / `2` / `30` | Nightly backup: on or off, the hour to run after, how many to keep |
+| `BACKUP_DIR`                  | `<FILES_ROOT>/Siris Archive Backups` | Where backups go                                  |
+| `ALERT_NTFY_URL` / `ALERT_NTFY_TOKEN` | (unset)               | ntfy topic for phone alerts, and its access token if private |
+| `ALERT_EMAIL_TO`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | (unset; port `587`) | Email alerts |
+| `TZ`                          | `UTC`                         | Your time zone, e.g. `Australia/Brisbane`: for photos whose camera doesn't record one, and report dates |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` | `300` / `1 minute`  | Whole-API per-IP rate limit                               |
 | `LOGIN_RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_WINDOW` | `10` / `5 minutes` | Login-specific per-IP rate limit — the brute-force defense |
 | `THUMBNAIL_WIDTH` / `THUMBNAIL_QUALITY` | `480` / `78`        | Generated thumbnail size/JPEG quality — see [Thumbnail/video quality & rotation](#thumbnailvideo-quality--rotation) |
@@ -923,7 +1007,5 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 - **IP allowlisting** — restrict the API to a set of known source IPs/CIDR
   ranges, for an extra layer beyond login rate limiting if this is exposed
   to the internet.
-- **Push/email notifications** — e.g. a daily digest of new items that need
-  review, or an alert when a scan fails.
 
 Tell me which of these (or anything else) you want next and I'll build it.

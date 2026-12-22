@@ -39,6 +39,14 @@ export default function Files() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "files"] }),
   });
 
+  const deleteFile = useMutation({
+    mutationFn: (id: string) => api.files.remove(id),
+    onSuccess: () => {
+      for (const key of ["files", "stats", "drawings"]) queryClient.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "Couldn't delete it. Please try again.")),
+  });
+
   const removeSavedSearch = useMutation({
     mutationFn: (id: string) => api.savedSearches.remove(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-searches", "files"] }),
@@ -98,7 +106,7 @@ export default function Files() {
   const runOcr = useMutation({
     mutationFn: (id: string) => api.files.runOcr(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["files"] }),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   async function promptLinkRevision(file: FileDocument) {
@@ -132,7 +140,8 @@ export default function Files() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    next.delete("page");
+    // Changing a filter starts again from page 1; changing the page itself must not.
+    if (key !== "page") next.delete("page");
     setParams(next);
   }
 
@@ -361,6 +370,16 @@ export default function Files() {
                           >
                             History
                           </button>
+                          {isAdmin && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Move "${f.fileName}" to the Trash? You can restore it from there.`)) deleteFile.mutate(f.id);
+                              }}
+                              className="text-[11px] text-red-600 hover:underline"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                       {stats?.ocrEnabled && (

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
+import QrCode from "../components/QrCode";
+import RecoveryCodes from "../components/RecoveryCodes";
 import { formatDateTime } from "../lib/format";
 
 export default function Account() {
@@ -46,6 +48,7 @@ export default function Account() {
   const [totpCode, setTotpCode] = useState("");
   const [totpError, setTotpError] = useState<string | null>(null);
   const [disablePassword, setDisablePassword] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [showDisableForm, setShowDisableForm] = useState(false);
 
   const startTotpSetup = useMutation({
@@ -59,7 +62,8 @@ export default function Account() {
 
   const confirmTotpSetup = useMutation({
     mutationFn: () => api.auth.totp.enable(totpCode),
-    onSuccess: () => {
+    onSuccess: ({ recoveryCodes: codes }) => {
+      setRecoveryCodes(codes);
       queryClient.invalidateQueries({ queryKey: ["auth", "2fa", "status"] });
       setTotpSetup(null);
       setTotpCode("");
@@ -77,6 +81,18 @@ export default function Account() {
       setTotpError(null);
     },
     onError: () => setTotpError("Current password is incorrect."),
+  });
+
+  const renewCodes = useMutation({
+    mutationFn: (password: string) => api.auth.totp.newRecoveryCodes(password),
+    onSuccess: ({ recoveryCodes: codes }) => {
+      queryClient.invalidateQueries({ queryKey: ["auth", "2fa", "status"] });
+      setRecoveryCodes(codes);
+      setTotpError(null);
+      setDisablePassword("");
+      setShowDisableForm(false);
+    },
+    onError: (err) => setTotpError(apiErrorMessage(err, "Couldn't make new codes.")),
   });
 
   const revokeSession = useMutation({
@@ -160,23 +176,26 @@ export default function Account() {
           </p>
         )}
 
+        {recoveryCodes && (
+          <div className="mb-3">
+            <RecoveryCodes codes={recoveryCodes} onDone={() => setRecoveryCodes(null)} />
+          </div>
+        )}
+
         {totpSetup ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Add this to your authenticator app (Google Authenticator, 1Password, Authy, etc.) — scan it as a QR
-              code if your app can read a link, or type the key in manually.
+              Scan this with your authenticator app (Google Authenticator, 1Password, Authy, etc.), or type the key in.
             </p>
+            <QrCode text={totpSetup.otpauthUrl} label="QR code for your authenticator app" />
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">Setup key</label>
               <code className="block break-all rounded-md border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
                 {totpSetup.secret}
               </code>
             </div>
-            <a
-              href={totpSetup.otpauthUrl}
-              className="block break-all text-xs text-brand-600 hover:underline"
-            >
-              {totpSetup.otpauthUrl}
+            <a href={totpSetup.otpauthUrl} className="block text-xs text-brand-600 hover:underline">
+              On this phone? Open it in your authenticator app
             </a>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">
@@ -217,6 +236,11 @@ export default function Account() {
               Two-factor authentication is <span className="font-medium text-brand-600">on</span>. A code from your
               authenticator app is required at every login.
             </p>
+            <p className={`text-sm ${totpStatus.recoveryCodesLeft < 3 ? "text-amber-700 dark:text-amber-300" : "text-slate-500"}`}>
+              {totpStatus.recoveryCodesLeft
+                ? `${totpStatus.recoveryCodesLeft} recovery code${totpStatus.recoveryCodesLeft === 1 ? "" : "s"} left, for signing in without the app.`
+                : "You have no recovery codes. Without them, losing your phone locks you out."}
+            </p>
             {showDisableForm ? (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex-1">
@@ -230,11 +254,18 @@ export default function Account() {
                   />
                 </div>
                 <button
+                  onClick={() => renewCodes.mutate(disablePassword)}
+                  disabled={renewCodes.isPending || !disablePassword}
+                  className="btn-secondary"
+                >
+                  New recovery codes
+                </button>
+                <button
                   onClick={() => disableTotp.mutate()}
                   disabled={disableTotp.isPending || !disablePassword}
                   className="rounded-full border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
                 >
-                  {disableTotp.isPending ? "Disabling…" : "Confirm disable"}
+                  {disableTotp.isPending ? "Turning off…" : "Turn off 2FA"}
                 </button>
               </div>
             ) : (
@@ -245,7 +276,7 @@ export default function Account() {
                 }}
                 className="rounded-full border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
               >
-                Disable
+                New recovery codes or turn off…
               </button>
             )}
           </div>

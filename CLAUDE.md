@@ -9,17 +9,20 @@
 ## Native apps: As-Built (Brad's standing instruction)
 
 Every feature and change here is also built into **As-Built**, the native iPhone/iPad/Mac app (public repo
-`bradmairs/As-Built`, SwiftUI, a client of this app's REST API). The repos are linked:
+`bradmairs/As-Built`, SwiftUI). As-Built is **server-free** (Brad's decision, 2026-12-15): it doesn't use this app's
+API; the archive lives on the device (SwiftData + the person's iCloud), and this server's logic is ported into its
+tested Swift package, AsBuiltKit. It ships the SETSTRA way: Xcode Cloud, 0.x versions until the App Store, no GitHub
+Actions. The repos are linked:
 
-- Every release here opens a "Port Engineering Archive x.y.z" issue in As-Built (its Upstream workflow), carrying the
-  release notes. So **fill in the `## As-Built` section of every release note**: what the native apps need (new or
-  changed endpoints/fields, the new feature as a user sees it), or "Nothing native" for server internals or web styling.
-- Keep the API easy to port: when changing a response shape, prefer adding fields over renaming or removing them. A
-  breaking change needs an As-Built update shipped with it.
-- When a session here finishes a user-facing feature, port it to As-Built too, unless Brad says otherwise: attach the
-  repo (owner `bradmairs`, repo `As-Built`, push access), follow its `CLAUDE.md` and `docs/porting.md`, and open its
-  own pull request (its own version). Porting usually needs extra, separate work, since a web page becomes native
-  screens, not a copy. If it can't be done in the same session, the port issue keeps it on the list.
+- After each release here (once it's tagged), run As-Built's `scripts/upstream-check.sh` (attach the repo: owner
+  `bradmairs`, repo `As-Built`, push access). It opens a "Port Engineering Archive x.y.z" issue there with the release
+  notes. So **fill in the `## As-Built` section of every release note**: what the native apps need (the server logic to
+  port to the device, new or changed fields, the feature as a user sees it), or "Nothing native" for server-only work
+  (auth, users, backups) or web styling.
+- When a session here finishes a user-facing feature, port it to As-Built too, unless Brad says otherwise: follow its
+  `CLAUDE.md` and `docs/porting.md`, and open its own pull request (its own version). Porting is separate work: server
+  logic becomes Swift with this repo's tests as expected values, and a web page becomes native screens. If it can't be
+  done in the same session, the port issue keeps it on the list.
 
 ## Siris: record what you build (Brad's standing instruction)
 

@@ -251,6 +251,9 @@ export default function Assets() {
             <a href={api.assets.exportCsvUrl()} className="text-brand-600 hover:underline">
               Export CSV
             </a>
+            <Link to="/assets/labels" className="text-brand-600 hover:underline">
+              QR labels
+            </Link>
           </div>
         </div>
         {importCsv.data && (

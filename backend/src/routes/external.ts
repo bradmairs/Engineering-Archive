@@ -3,6 +3,8 @@ import { prisma } from "../db.js";
 import { requireApiKey } from "../services/apiKeyAuth.js";
 import { DRAWING_INCLUDE, findDrawings } from "../services/drawingQuery.js";
 import { inspectionsDue } from "../services/inspections.js";
+import { intParam } from "../utils/paging.js";
+import { hideTrashedFile } from "../services/liveFile.js";
 import { runSearch } from "../services/searchQuery.js";
 
 type DrawingRow = Awaited<ReturnType<typeof findDrawings>>[number];
@@ -40,7 +42,7 @@ export default async function externalRoutes(app: FastifyInstance) {
         prisma.mediaItem.count({ where: { deletedAt: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, assetId: null } }),
         prisma.mediaItem.count({ where: { deletedAt: null, needsReview: true } }),
-        prisma.fileDocument.count(),
+        prisma.fileDocument.count({ where: { deletedAt: null } }),
         prisma.asset.count({ where: { deletedAt: null } }),
         prisma.scanRun.findFirst({ orderBy: { startedAt: "desc" } }),
       ]);
@@ -62,7 +64,7 @@ export default async function externalRoutes(app: FastifyInstance) {
     "/api/external/recent-media",
     read,
     async (req) => {
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
+      const limit = intParam(req.query.limit, 20, 1, 100);
       const items = await prisma.mediaItem.findMany({
         where: { deletedAt: null, ...(req.query.assetId ? { assetId: req.query.assetId } : {}) },
         orderBy: { importedAt: "desc" },
@@ -107,12 +109,14 @@ export default async function externalRoutes(app: FastifyInstance) {
       })),
       files: r.files.map((f) => ({
         id: f.id,
+        textMatch: f.textMatch,
         fileName: f.fileName,
         category: f.category,
         asset: f.asset ? { id: f.asset.id, name: f.asset.name } : null,
       })),
       drawings: r.drawings.map((d) => ({
         id: d.id,
+        textMatch: d.textMatch,
         drawingNumber: d.drawingNumber,
         title: d.title,
         revision: d.revision,
@@ -128,7 +132,7 @@ export default async function externalRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
       include: {
         assetType: { select: { label: true } },
-        _count: { select: { mediaItems: true, fileDocuments: true } },
+        _count: { select: { mediaItems: { where: { deletedAt: null } }, fileDocuments: { where: { deletedAt: null } } } },
       },
     });
     return { items: assets };
@@ -144,6 +148,11 @@ export default async function externalRoutes(app: FastifyInstance) {
           orderBy: { capturedAt: "desc" },
           take: 10,
           select: { id: true, fileName: true, kind: true, capturedAt: true },
+        },
+        inspections: {
+          orderBy: { inspectedAt: "desc" },
+          take: 10,
+          select: { inspectedAt: true, condition: true, notes: true, createdBy: true },
         },
       },
     });
@@ -167,7 +176,12 @@ export default async function externalRoutes(app: FastifyInstance) {
           orderBy: { revision: "asc" },
         })
       : [];
-    return { ...drawingSummary(drawing), revisions };
+    const notes = await prisma.drawingPin.findMany({
+      where: { drawingId: drawing.id, text: { not: "" } },
+      select: { page: true, text: true, resolved: true, createdBy: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return { ...drawingSummary(hideTrashedFile(drawing)), revisions, notes };
   });
 
   app.get<{ Querystring: { q?: string; assetId?: string; category?: string; limit?: string } }>(
@@ -176,9 +190,10 @@ export default async function externalRoutes(app: FastifyInstance) {
     async (req) => {
       const { q, assetId, category } = req.query;
       const term = q?.trim();
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+      const limit = intParam(req.query.limit, 25, 1, 100);
       const files = await prisma.fileDocument.findMany({
         where: {
+          deletedAt: null,
           ...(assetId ? { assetId } : {}),
           ...(category ? { category } : {}),
           ...(term

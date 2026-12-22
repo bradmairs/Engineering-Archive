@@ -49,8 +49,8 @@ model Asset {
   // purged after the retention window (see services/trash.ts).
   deletedAt DateTime?
 
-  // Manual maintenance scheduling — no separate inspection log, just "when
-  // was this last checked" and "how often should it be". Both null means
+  // Manual maintenance scheduling: "when was this last checked" (kept equal to
+  // the newest Inspection) and "how often should it be". Both null means
   // this asset doesn't track inspections at all (not shown as due/overdue).
   inspectionIntervalDays Int?
   lastInspectedAt        DateTime?
@@ -67,10 +67,27 @@ model Asset {
   shareLinks          ShareLink[]
   drawings            Drawing[]
   noteLinks           NoteLink[]
+  inspections         Inspection[]
 
   @@index([assetTypeId])
   @@index([parentId])
   @@index([deletedAt])
+}
+
+// One visit to an asset: what was found, how it looked, and photos of it.
+model Inspection {
+  id          String   @id @default(cuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  inspectedAt DateTime
+  condition   Int? // 1 (very good) to 5 (very poor), the scale councils and water authorities use
+  notes       String?
+  createdBy   String? // username, denormalized like AuditLog
+  createdAt   DateTime @default(now())
+
+  media MediaItem[]
+
+  @@index([assetId, inspectedAt])
 }
 
 model Tag {
@@ -95,7 +112,7 @@ model MediaItem {
   fileName   String
   kind       String // "PHOTO" | "VIDEO"
   mimeType   String?
-  fileSize   Int
+  fileSize   Float // bytes; Int stops at 2 GB, which a drone or phone video passes
   checksum   String? // sha1, used to detect renames/dupes
   capturedAt DateTime? // from EXIF/QuickTime metadata
   importedAt DateTime  @default(now())
@@ -143,21 +160,30 @@ model MediaItem {
   externalSource String?
   externalId     String?
 
-  tags MediaTag[]
+  tags        MediaTag[]
+  inspections Inspection[]
+  drawingPins DrawingPin[]
 
   @@unique([externalSource, externalId])
   @@index([assetId])
   @@index([aiSuggestedAssetId])
-  @@index([capturedAt])
   @@index([kind])
-  @@index([deletedAt])
+  @@index([checksum])
+  @@index([importedAt])
+  // The Dashboard's counts and the Gallery's default order are answered from these alone.
+  @@index([deletedAt, capturedAt])
+  @@index([deletedAt, kind])
+  @@index([deletedAt, assetId, fileSize])
+  @@index([deletedAt, needsReview])
+  @@index([deletedAt, aiAnalyzedAt])
+  @@index([capturedAt])
 }
 
 model FileDocument {
   id          String   @id @default(cuid())
   relPath     String   @unique // path relative to the files volume root
   fileName    String
-  fileSize    Int
+  fileSize    Float // bytes (see MediaItem.fileSize)
   checksum    String?
   mimeType    String?
   category    String? // e.g. drawing, report, spec, correspondence
@@ -182,19 +208,26 @@ model FileDocument {
   revisionOf    FileDocument?  @relation("FileRevisions", fields: [revisionOfId], references: [id])
   revisions     FileDocument[] @relation("FileRevisions")
 
-  // Best-effort OCR text (see services/ocr.ts) — null until extracted (or if
-  // OCR is disabled, or the file type isn't supported). Purely for search;
-  // never shown as an editable field.
-  ocrText  String?
-  ocrRanAt DateTime?
+  // The document's text, for search only: its own when it has any (see
+  // services/documentText.ts), else from OCR. ocrRanAt is empty while OCR could
+  // still add something; textCheckedAt is empty until its own text was looked for.
+  ocrText       String?
+  ocrRanAt      DateTime?
+  textCheckedAt DateTime?
 
   drawing    Drawing?
   drawingSet DrawingSet? @relation("DrawingSetFile")
+
+  // Soft delete, the same as MediaItem.deletedAt: the file stays on the volume until purged.
+  deletedAt DateTime?
 
   @@index([assetId])
   @@index([category])
   @@index([revisionOfId])
   @@index([needsReview])
+  @@index([checksum])
+  @@index([deletedAt, modifiedAt])
+  @@index([importedAt])
 }
 
 model GeocodeCache {
@@ -245,6 +278,29 @@ model User {
 
   sessions            Session[]
   twoFactorChallenges TwoFactorChallenge[]
+  recoveryCodes       RecoveryCode[]
+}
+
+// One-time codes for signing in without the authenticator app. Only the hash
+// is kept; a used code stays (usedAt) so the Account page can count what's left.
+model RecoveryCode {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+  usedAt   DateTime?
+
+  @@unique([userId, codeHash])
+}
+
+// Something that needs attention right now (see services/alerts.ts). A row
+// exists while the problem does, so each one is sent once, not every check.
+model Alert {
+  key       String    @id // e.g. "scan:MEDIA", "backup", "inspection:<assetId>:<due>"
+  title     String
+  message   String
+  since     DateTime  @default(now())
+  sentAt    DateTime? // null until a channel accepted it
 }
 
 model Session {
@@ -380,6 +436,7 @@ model Drawing {
   assets     Asset[]
 
   noteLinks NoteLink[]
+  pins DrawingPin[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -439,4 +496,24 @@ model DrawingSet {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// A note and/or photo at a spot on a drawing. x and y are fractions of the
+// page (0,0 top left), so they hold at any size. Never written into the PDF.
+model DrawingPin {
+  id        String     @id @default(cuid())
+  drawingId String
+  drawing   Drawing    @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+  page      Int        @default(1)
+  x         Float
+  y         Float
+  text      String     @default("")
+  mediaId   String?
+  media     MediaItem? @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  resolved  Boolean    @default(false)
+  createdBy String? // username, denormalized like AuditLog
+  createdAt DateTime   @default(now())
+
+  @@index([drawingId])
+  @@index([mediaId])
 }

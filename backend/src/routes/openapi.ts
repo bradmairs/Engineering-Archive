@@ -14,7 +14,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
     openapi: "3.0.3",
     info: {
       title: "Siris Engineering Archive",
-      version: "2.4.1",
+      version: "2.8.0",
       description: "Read-only status and lookup endpoints for the water engineering photo/file archive.",
     },
     servers: [{ url: config.publicBaseUrl }],
@@ -53,7 +53,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
       "/api/external/assets/{id}": {
         get: {
           operationId: "getAsset",
-          summary: "A single asset with its most recent media",
+          summary: "A single asset with its most recent media and inspections",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
           responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
         },
@@ -61,7 +61,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
       "/api/external/search": {
         get: {
           operationId: "searchArchive",
-          summary: "Search assets, photos/videos, files and drawings in one query",
+          summary: "Search assets, photos/videos, files and drawings, including the text inside documents (textMatch shows the words around a match)",
           parameters: [{ name: "q", in: "query", required: true, schema: { type: "string" } }],
           responses: { "200": { description: "OK" } },
         },
@@ -82,7 +82,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
       "/api/external/drawings/{id}": {
         get: {
           operationId: "getDrawing",
-          summary: "A single drawing's register details, links and other revisions",
+          summary: "A single drawing's register details, links, other revisions and the notes pinned on it",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
           responses: { "200": { description: "OK" }, "404": { description: "Not found" } },
         },
@@ -90,7 +90,7 @@ export default async function openapiRoutes(app: FastifyInstance) {
       "/api/external/files": {
         get: {
           operationId: "listFiles",
-          summary: "Documents/files (reports, drawings, spreadsheets), newest first; q also searches OCR text",
+          summary: "Documents/files (reports, drawings, spreadsheets), newest first; q also searches the text inside them",
           parameters: [
             { name: "q", in: "query", schema: { type: "string" }, description: "Search name, path, description and OCR text" },
             { name: "assetId", in: "query", schema: { type: "string" }, description: "Only files for this asset" },

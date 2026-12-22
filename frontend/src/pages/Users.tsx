@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, apiErrorMessage } from "../api/client";
 import type { Role } from "../api/types";
 import { formatDateTime } from "../lib/format";
 
@@ -30,13 +30,19 @@ export default function Users() {
   const removeUser = useMutation({
     mutationFn: (id: string) => api.users.remove(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
+  });
+
+  const reset2fa = useMutation({
+    mutationFn: (id: string) => api.users.reset2fa(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   const updateRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) => api.users.updateRole(id, role),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-    onError: (err: Error) => window.alert(err.message),
+    onError: (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again.")),
   });
 
   function submit(e: FormEvent) {
@@ -87,6 +93,18 @@ export default function Users() {
                   </td>
                   <td className="px-3 py-2 text-slate-500">{formatDateTime(u.createdAt)}</td>
                   <td className="px-3 py-2 text-right">
+                    {u.username !== me?.username && u.totpEnabled && (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Turn off two-factor authentication for "${u.username}" and sign them out everywhere? Only do this if you're sure it's them asking.`)) {
+                            reset2fa.mutate(u.id);
+                          }
+                        }}
+                        className="mr-3 text-xs text-brand-600 hover:underline"
+                      >
+                        Reset 2FA
+                      </button>
+                    )}
                     {u.username !== me?.username && (
                       <button
                         onClick={() => {
@@ -109,9 +127,9 @@ export default function Users() {
           <Link to="/audit-log" className="text-sm text-brand-600 hover:underline">
             View audit log →
           </Link>
-          <a href={api.backup.url()} className="text-sm text-brand-600 hover:underline">
-            Download database backup →
-          </a>
+          <Link to="/system" className="text-sm text-brand-600 hover:underline">
+            Backups →
+          </Link>
         </div>
       </div>
 

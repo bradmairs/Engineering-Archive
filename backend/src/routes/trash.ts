@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { logAction } from "../services/audit.js";
-import { emptyTrash, purgeAsset, purgeMediaItem } from "../services/trash.js";
+import { emptyTrash, purgeAsset, purgeFile, purgeMediaItem } from "../services/trash.js";
 
 /**
  * Admin-only trash management. Soft-deleted media items and assets stay
@@ -11,11 +11,16 @@ import { emptyTrash, purgeAsset, purgeMediaItem } from "../services/trash.js";
  */
 export default async function trashRoutes(app: FastifyInstance) {
   app.get("/api/trash", async () => {
-    const [media, assets] = await Promise.all([
+    const [media, files, assets] = await Promise.all([
       prisma.mediaItem.findMany({
         where: { deletedAt: { not: null } },
         orderBy: { deletedAt: "desc" },
         select: { id: true, fileName: true, relPath: true, kind: true, deletedAt: true },
+      }),
+      prisma.fileDocument.findMany({
+        where: { deletedAt: { not: null } },
+        orderBy: { deletedAt: "desc" },
+        select: { id: true, fileName: true, relPath: true, fileSize: true, deletedAt: true },
       }),
       prisma.asset.findMany({
         where: { deletedAt: { not: null } },
@@ -23,7 +28,7 @@ export default async function trashRoutes(app: FastifyInstance) {
         select: { id: true, name: true, deletedAt: true },
       }),
     ]);
-    return { media, assets, retentionDays: config.trashRetentionDays };
+    return { media, files, assets, retentionDays: config.trashRetentionDays };
   });
 
   app.delete("/api/trash", async (req) => {
@@ -45,6 +50,22 @@ export default async function trashRoutes(app: FastifyInstance) {
     if (!item || !item.deletedAt) return reply.code(404).send({ error: "not found" });
     await purgeMediaItem(item);
     await logAction(req, "media.purge", "MediaItem", item.id, { fileName: item.fileName });
+    return reply.code(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>("/api/trash/files/:id/restore", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item || !item.deletedAt) return reply.code(404).send({ error: "not found" });
+    await prisma.fileDocument.update({ where: { id: item.id }, data: { deletedAt: null } });
+    await logAction(req, "file.restore", "FileDocument", item.id, { fileName: item.fileName });
+    return reply.code(204).send();
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/trash/files/:id", async (req, reply) => {
+    const item = await prisma.fileDocument.findUnique({ where: { id: req.params.id } });
+    if (!item || !item.deletedAt) return reply.code(404).send({ error: "not found" });
+    await purgeFile(item);
+    await logAction(req, "file.purge", "FileDocument", item.id, { relPath: item.relPath });
     return reply.code(204).send();
   });
 

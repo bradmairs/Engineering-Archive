@@ -13,15 +13,18 @@ import type {
   DrawingDetail,
   DrawingFacets,
   DrawingInput,
+  DrawingPin,
   DrawingSet,
   DrawingSetDetail,
   DuplicatesResponse,
   FileDocument,
+  Inspection,
   InspectionDue,
   LoginResult,
   MediaGeoItem,
   MediaItem,
   NoteLink,
+  PhotoTimes,
   Paginated,
   PublicShare,
   Role,
@@ -31,6 +34,7 @@ import type {
   ShareLink,
   SiteVisitReport,
   Stats,
+  SystemStatus,
   StorageStats,
   Tag,
   TotpSetup,
@@ -38,22 +42,10 @@ import type {
   TrashResponse,
   UserAccount,
 } from "./types";
+import { ApiError, BASE, request } from "./request";
+import { uploadFile } from "./upload";
 
-const BASE = "/api";
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // Fastify's JSON body parser rejects a request declaring
-  // Content-Type: application/json with an empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
-  // — only set it when there's actually a body to send.
-  const headers = init?.body !== undefined ? { "Content-Type": "application/json", ...init.headers } : init?.headers;
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`${res.status} ${res.statusText}: ${body}`);
-  }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
-}
+export { ApiError };
 
 /** The server's `{ error }` message from a failed request, or the fallback. */
 export function apiErrorMessage(err: unknown, fallback: string): string {
@@ -104,7 +96,9 @@ export const api = {
     totp: {
       status: () => request<TotpStatus>("/auth/2fa/status"),
       setup: () => request<TotpSetup>("/auth/2fa/setup", { method: "POST" }),
-      enable: (code: string) => request<void>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+      enable: (code: string) => request<{ recoveryCodes: string[] }>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) }),
+      newRecoveryCodes: (password: string) =>
+        request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { method: "POST", body: JSON.stringify({ password }) }),
       disable: (password: string) =>
         request<void>("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password }) }),
     },
@@ -137,6 +131,8 @@ export const api = {
     ) => request<MediaItem>(`/media/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     thumbnailUrl: (id: string) => `${BASE}/media/${id}/thumbnail`,
     originalUrl: (id: string) => `${BASE}/media/${id}/original`,
+    /** A photo any browser can show: HEIC and TIFF arrive as JPEG. */
+    previewUrl: (id: string) => `${BASE}/media/${id}/preview`,
     duplicates: () => request<DuplicatesResponse>("/media/duplicates"),
     geo: (params: { assetId?: string } = {}) =>
       request<{ items: MediaGeoItem[] }>(`/media/geo${qs(params)}`),
@@ -174,17 +170,28 @@ export const api = {
       const res = await fetch(`${BASE}/assets/import.csv`, { method: "POST", body: form });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
+        throw new ApiError(res.status, res.statusText, body);
       }
       return res.json() as Promise<CsvImportResult>;
     },
   },
 
+  inspections: {
+    list: (assetId: string) => request<Inspection[]>(`/assets/${assetId}/inspections`),
+    create: (assetId: string, data: { inspectedAt?: string; condition?: number | null; notes?: string | null; mediaIds?: string[] }) =>
+      request<Inspection>(`/assets/${assetId}/inspections`, { method: "POST", body: JSON.stringify(data) }),
+    update: (id: string, data: { inspectedAt?: string; condition?: number | null; notes?: string | null; mediaIds?: string[] }) =>
+      request<Inspection>(`/inspections/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    remove: (id: string) => request<void>(`/inspections/${id}`, { method: "DELETE" }),
+  },
+
   trash: {
     list: () => request<TrashResponse>("/trash"),
-    empty: () => request<{ mediaPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
+    empty: () => request<{ mediaPurged: number; filesPurged: number; assetsPurged: number; failed: number }>("/trash", { method: "DELETE" }),
     restoreMedia: (id: string) => request<void>(`/trash/media/${id}/restore`, { method: "POST" }),
     purgeMedia: (id: string) => request<void>(`/trash/media/${id}`, { method: "DELETE" }),
+    restoreFile: (id: string) => request<void>(`/trash/files/${id}/restore`, { method: "POST" }),
+    purgeFile: (id: string) => request<void>(`/trash/files/${id}`, { method: "DELETE" }),
     restoreAsset: (id: string) => request<void>(`/trash/assets/${id}/restore`, { method: "POST" }),
     purgeAsset: (id: string) => request<void>(`/trash/assets/${id}`, { method: "DELETE" }),
   },
@@ -241,21 +248,11 @@ export const api = {
         `/files/${id}/ai/drawing-details`,
         { method: "POST" },
       ),
-    upload: async (
+    upload: (
       file: File,
       opts: { folder?: string; assetId?: string; category?: string; description?: string } = {},
-    ) => {
-      // Text fields go before the file: the server reads `folder` before it writes the file.
-      const form = new FormData();
-      for (const [key, value] of Object.entries(opts)) if (value) form.append(key, value);
-      form.append("file", file);
-      const res = await fetch(`${BASE}/files/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
-      }
-      return res.json() as Promise<FileDocument>;
-    },
+      onProgress?: (fraction: number) => void,
+    ) => uploadFile<FileDocument>(file, "file", opts, onProgress),
     organize: (
       id: string,
       data: {
@@ -299,8 +296,8 @@ export const api = {
   },
 
   scan: {
-    trigger: (target: "MEDIA" | "FILES") =>
-      request<{ id: string }>("/scan", { method: "POST", body: JSON.stringify({ target }) }),
+    trigger: (target: "MEDIA" | "FILES", allowMassRemoval = false) =>
+      request<{ id: string }>("/scan", { method: "POST", body: JSON.stringify({ target, allowMassRemoval }) }),
     recent: () => request<ScanRun[]>("/scan"),
     get: (id: string) => request<ScanRun>(`/scan/${id}`),
   },
@@ -318,7 +315,16 @@ export const api = {
       request<UserAccount>("/users", { method: "POST", body: JSON.stringify({ username, password, role }) }),
     updateRole: (id: string, role: Role) =>
       request<UserAccount>(`/users/${id}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
+    reset2fa: (id: string) => request<void>(`/users/${id}/reset-2fa`, { method: "POST" }),
     remove: (id: string) => request<void>(`/users/${id}`, { method: "DELETE" }),
+  },
+
+  system: {
+    get: () => request<SystemStatus>("/system"),
+    backUp: () => request<{ name: string }>("/system/backup", { method: "POST" }),
+    testAlert: () => request<{ errors: string[] }>("/system/test-alert", { method: "POST" }),
+    photoTimes: () => request<PhotoTimes>("/system/photo-times"),
+    fixPhotoTimes: () => request<PhotoTimes>("/system/photo-times", { method: "POST" }),
   },
 
   backup: {
@@ -349,6 +355,15 @@ export const api = {
       request<Drawing[]>(`/drawings${qs(params)}`),
     get: (id: string) => request<DrawingDetail>(`/drawings/${id}`),
     facets: () => request<DrawingFacets>("/drawings/facets"),
+    pins: {
+      list: (id: string) => request<{ pages: number; pins: DrawingPin[] }>(`/drawings/${id}/pins`),
+      create: (id: string, data: { page: number; x: number; y: number; text: string; mediaId: string | null }) =>
+        request<DrawingPin>(`/drawings/${id}/pins`, { method: "POST", body: JSON.stringify(data) }),
+      update: (pinId: string, data: { x?: number; y?: number; text?: string; mediaId?: string | null; resolved?: boolean }) =>
+        request<DrawingPin>(`/drawing-pins/${pinId}`, { method: "PATCH", body: JSON.stringify(data) }),
+      remove: (pinId: string) => request<void>(`/drawing-pins/${pinId}`, { method: "DELETE" }),
+      pageUrl: (id: string, page: number) => `${BASE}/drawings/${id}/pages/${page}`,
+    },
     availableFiles: (q?: string) =>
       request<{ id: string; fileName: string; relPath: string; category: string | null }[]>(
         `/drawings/available-files${qs({ q })}`,
@@ -358,35 +373,15 @@ export const api = {
       request<Drawing>(`/drawings/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (id: string) => request<void>(`/drawings/${id}`, { method: "DELETE" }),
     importFiles: () => request<{ created: number }>("/drawings/import-files", { method: "POST" }),
-    upload: async (file: File, data: DrawingInput, folder?: string) => {
-      // Fields before the file: the server reads them before writing it.
-      const form = new FormData();
-      form.append("data", JSON.stringify(data));
-      if (folder) form.append("folder", folder);
-      form.append("file", file);
-      const res = await fetch(`${BASE}/drawings/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
-      }
-      // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
-      return res.json() as Promise<Drawing | (DrawingSet & { kind: "set" })>;
-    },
+    // A multi-sheet PDF comes back as a drawing set being split (kind: "set"), not a single drawing.
+    upload: (file: File, data: DrawingInput, folder?: string) =>
+      uploadFile<Drawing | (DrawingSet & { kind: "set" })>(file, "drawing", { data: JSON.stringify(data), folder }),
   },
   drawingSets: {
     list: () => request<DrawingSet[]>("/drawing-sets"),
     get: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}`),
-    upload: async (file: File, links: { assetTypeIds?: string[]; assetIds?: string[] }) => {
-      const form = new FormData();
-      form.append("data", JSON.stringify(links));
-      form.append("file", file);
-      const res = await fetch(`${BASE}/drawing-sets/upload`, { method: "POST", body: form });
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(`${res.status} ${res.statusText}: ${body}`);
-      }
-      return res.json() as Promise<DrawingSetDetail>;
-    },
+    upload: (file: File, links: { assetTypeIds?: string[]; assetIds?: string[] }, onProgress?: (fraction: number) => void) =>
+      uploadFile<DrawingSetDetail>(file, "drawing-set", { data: JSON.stringify(links) }, onProgress),
     update: (
       id: string,
       data: {
@@ -400,18 +395,5 @@ export const api = {
     ) => request<DrawingSetDetail>(`/drawing-sets/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     renameWithAi: (id: string) => request<DrawingSetDetail>(`/drawing-sets/${id}/rename-with-ai`, { method: "POST" }),
     remove: (id: string) => request<void>(`/drawing-sets/${id}`, { method: "DELETE" }),
-  },
-  upload: async (file: File, opts: { assetId?: string; latitude?: number; longitude?: number } = {}) => {
-    const form = new FormData();
-    form.append("file", file);
-    if (opts.assetId) form.append("assetId", opts.assetId);
-    if (opts.latitude !== undefined) form.append("latitude", String(opts.latitude));
-    if (opts.longitude !== undefined) form.append("longitude", String(opts.longitude));
-    const res = await fetch(`${BASE}/upload`, { method: "POST", body: form });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`${res.status} ${res.statusText}: ${body}`);
-    }
-    return res.json() as Promise<MediaItem>;
   },
 };

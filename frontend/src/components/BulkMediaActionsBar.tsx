@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../api/client";
+import { Link } from "react-router-dom";
+import { api, apiErrorMessage } from "../api/client";
 
 export default function BulkMediaActionsBar({
   selectedIds,
@@ -20,9 +21,12 @@ export default function BulkMediaActionsBar({
     onClear();
   }
 
+  const showError = (err: Error) => window.alert(apiErrorMessage(err, "That didn't work. Please try again."));
+
   const bulkAssign = useMutation({
     mutationFn: (assetId: string | null) => api.media.bulkAssign(selectedIds, assetId),
     onSuccess: invalidateAndClear,
+    onError: showError,
   });
 
   const bulkTag = useMutation({
@@ -31,11 +35,13 @@ export default function BulkMediaActionsBar({
       setTagInput("");
       invalidateAndClear();
     },
+    onError: showError,
   });
 
   const bulkDelete = useMutation({
     mutationFn: () => api.media.bulkDelete(selectedIds),
     onSuccess: invalidateAndClear,
+    onError: showError,
   });
 
   if (!selectedIds.length) return null;
@@ -95,7 +101,7 @@ export default function BulkMediaActionsBar({
         onClick={() => {
           if (
             window.confirm(
-              `Permanently delete ${selectedIds.length} item(s) from the archive and the NAS? This cannot be undone.`,
+              `Move ${selectedIds.length} item(s) to the Trash? You can restore them from there.`,
             )
           ) {
             bulkDelete.mutate();
@@ -106,6 +112,12 @@ export default function BulkMediaActionsBar({
       >
         Delete
       </button>
+
+      {selectedIds.length === 2 && (
+        <Link to={`/compare?a=${selectedIds[0]}&b=${selectedIds[1]}`} className="text-xs text-brand-600 hover:underline">
+          Compare
+        </Link>
+      )}
 
       <button onClick={onClear} className="ml-auto text-xs text-slate-500 hover:underline">
         Clear selection

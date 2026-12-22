@@ -17,7 +17,7 @@ const PROMPT =
 
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve) => {
-    const proc = spawn(cmd, args);
+    const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 });
     let out = "";
     proc.stdout.on("data", (d) => (out += d));
     proc.on("error", () => resolve(""));
@@ -54,7 +54,7 @@ export function cleanSuggestedTitle(raw: string): string {
     .slice(0, 100);
 }
 
-const OFFICE_EXTENSIONS = new Set([".xlsx", ".xlsm", ".docx", ".docm", ".pptx"]);
+export const OFFICE_EXTENSIONS = new Set([".xlsx", ".xlsm", ".docx", ".docm", ".pptx"]);
 const MAX_OFFICE_BYTES = 50 * 1024 * 1024;
 
 function decodeXml(text: string): string {
@@ -83,15 +83,15 @@ function textRuns(xml: string, tag: string, limit: number): string {
 /**
  * Pulls a short text sample out of an Office Open XML file (a zip of XML):
  * sheet names + cell text for spreadsheets, body text for Word, slide text
- * for PowerPoint. Returns null if it can't be read.
+ * for PowerPoint. A bigger `limit` reads further, for search. Returns null if it can't be read.
  */
-export async function extractOfficeText(abs: string, ext: string): Promise<string | null> {
+export async function extractOfficeText(abs: string, ext: string, limit = 3000): Promise<string | null> {
   try {
     const stat = await fs.stat(abs);
     if (stat.size > MAX_OFFICE_BYTES) return null;
     const wanted = (name: string) =>
       ext === ".pptx"
-        ? /^ppt\/slides\/slide[1-3]\.xml$/.test(name)
+        ? (limit > 3000 ? /^ppt\/slides\/slide\d+\.xml$/ : /^ppt\/slides\/slide[1-3]\.xml$/).test(name)
         : ext === ".docx" || ext === ".docm"
           ? name === "word/document.xml"
           : name === "xl/workbook.xml" || name === "xl/sharedStrings.xml";
@@ -99,13 +99,13 @@ export async function extractOfficeText(abs: string, ext: string): Promise<strin
     const dec = (name: string) => (files[name] ? new TextDecoder().decode(files[name]) : "");
 
     if (ext === ".pptx") {
-      return Object.keys(files).sort().map((n) => textRuns(dec(n), "a:t", 800)).join(" ").trim() || null;
+      return Object.keys(files).sort().map((n) => textRuns(dec(n), "a:t", Math.max(800, limit / 20))).join(" ").trim() || null;
     }
     if (ext === ".docx" || ext === ".docm") {
-      return textRuns(dec("word/document.xml"), "w:t", 3000) || null;
+      return textRuns(dec("word/document.xml"), "w:t", limit) || null;
     }
     const sheets = [...dec("xl/workbook.xml").matchAll(/<sheet\s[^>]*name="([^"]*)"/g)].map((m) => decodeXml(m[1]));
-    const cells = textRuns(dec("xl/sharedStrings.xml"), "t", 2500);
+    const cells = textRuns(dec("xl/sharedStrings.xml"), "t", Math.max(2500, limit));
     const out = [sheets.length ? `Sheet names: ${sheets.join(", ")}.` : "", cells ? `Cell text: ${cells}` : ""].join(" ").trim();
     return out || null;
   } catch {

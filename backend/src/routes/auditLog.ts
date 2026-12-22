@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../db.js";
+import { parsePaging } from "../utils/paging.js";
 
 interface Query {
   targetType?: string;
@@ -11,8 +12,7 @@ interface Query {
 export default async function auditLogRoutes(app: FastifyInstance) {
   app.get<{ Querystring: Query }>("/api/audit-log", async (req) => {
     const { targetType, targetId } = req.query;
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(200, Math.max(1, Number(req.query.pageSize ?? 50)));
+    const { page, pageSize, skip, take } = parsePaging(req.query, 50);
 
     const where: Record<string, unknown> = {};
     if (targetType) where.targetType = targetType;
@@ -22,8 +22,8 @@ export default async function auditLogRoutes(app: FastifyInstance) {
       prisma.auditLog.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        skip,
+        take,
       }),
       prisma.auditLog.count({ where }),
     ]);
