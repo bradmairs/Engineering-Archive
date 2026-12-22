@@ -9,14 +9,14 @@ export default function Integrations() {
   const { data: keys } = useQuery({ queryKey: ["api-keys"], queryFn: api.apiKeys.list });
 
   const [label, setLabel] = useState("");
-  const [scopes, setScopes] = useState<{ read: boolean; write: boolean }>({ read: true, write: false });
+  const [scopes, setScopes] = useState({ read: true, write: false, sync: false });
   const [justCreated, setJustCreated] = useState<ApiKeyCreated | null>(null);
 
   const create = useMutation({
     mutationFn: () =>
       api.apiKeys.create({
         label,
-        scopes: (["read", "write"] as const).filter((s) => scopes[s]),
+        scopes: (["read", "write", "sync"] as const).filter((s) => scopes[s]),
       }),
     onSuccess: (key) => {
       setJustCreated(key);
@@ -110,6 +110,14 @@ export default function Integrations() {
 
           <div className="space-y-3 text-sm text-slate-600 dark:text-slate-400">
             <div>
+              <h2 className="mb-1 font-semibold text-slate-800 dark:text-slate-200">Connecting My As-Built</h2>
+              <p>
+                Create a key with only <strong>sync</strong> scope. In the app, open Settings → Engineering Archive, then
+                enter <code>{origin}</code> and the key. Changes go both ways. Revoke the key if you lose the device.
+              </p>
+            </div>
+
+            <div>
               <h2 className="mb-1 font-semibold text-slate-800 dark:text-slate-200">Connecting SirisAI</h2>
               <p>
                 SirisAI auto-discovers read-only tools from an OpenAPI spec. Create a key with{" "}
@@ -189,10 +197,18 @@ export default function Integrations() {
                 />
                 Write (upload site-visit photos)
               </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={scopes.sync}
+                  onChange={(e) => setScopes({ ...scopes, sync: e.target.checked })}
+                />
+                Sync (My As-Built: see and change everything)
+              </label>
             </div>
             <button
               type="submit"
-              disabled={create.isPending || (!scopes.read && !scopes.write)}
+              disabled={create.isPending || !Object.values(scopes).some(Boolean)}
               className="w-full rounded-full bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 shadow-glow"
             >
               Create key

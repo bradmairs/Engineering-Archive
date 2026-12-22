@@ -12,7 +12,7 @@ function shown<T extends { media: { deletedAt: Date | null } | null }>(pin: T): 
   return pin.media?.deletedAt ? { ...pin, media: null } : pin;
 }
 
-async function parsePin(body: Record<string, unknown>) {
+export async function parsePin(body: Record<string, unknown>) {
   const data: { x?: number; y?: number; page?: number; text?: string; resolved?: boolean; mediaId?: string | null } = {};
   for (const key of ["x", "y"] as const) {
     if (body[key] === undefined) continue;

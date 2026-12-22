@@ -304,7 +304,7 @@ export const api = {
 
   apiKeys: {
     list: () => request<ApiKey[]>("/api-keys"),
-    create: (data: { label: string; scopes: ("read" | "write")[] }) =>
+    create: (data: { label: string; scopes: ("read" | "write" | "sync")[] }) =>
       request<ApiKeyCreated>("/api-keys", { method: "POST", body: JSON.stringify(data) }),
     revoke: (id: string) => request<void>(`/api-keys/${id}`, { method: "DELETE" }),
   },

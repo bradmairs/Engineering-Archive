@@ -20,10 +20,12 @@ import { placeUpload, type ReceivedMedia, sanitizeSegment } from "./mediaUpload.
 export interface SavedFile {
   fields: Record<string, string>;
   saved: { relPath: string; absPath: string };
+  /** The id to give the new record, when the sender already has one for it. */
+  id?: string;
 }
 
 /** Files a photo or video under "Mobile Uploads/<date>" and indexes it. */
-export async function saveMedia({ fields, fileName, ext, kind, tmpPath }: ReceivedMedia) {
+export async function saveMedia({ fields, fileName, ext, kind, tmpPath }: ReceivedMedia, known: { id?: string; checksum?: string } = {}) {
   // The page's own id for this photo: a retry after a lost answer finds the first copy instead of adding another.
   const clientId = fields.clientId?.slice(0, 100) || undefined;
   const externalSource = clientId ? "web-upload" : undefined;
@@ -47,6 +49,7 @@ export async function saveMedia({ fields, fileName, ext, kind, tmpPath }: Receiv
   const relPath = `Mobile Uploads/${today}/${Date.now()}-${sanitizeSegment(fileName, `upload${ext}`)}`;
   const { absPath, stat } = await placeUpload(tmpPath, relPath);
   return ingestMediaFile({
+    ...known,
     absPath,
     relPath,
     kind,
@@ -85,11 +88,12 @@ function jsonField(fields: Record<string, string>): Record<string, unknown> {
 const indexFile = async (saved: SavedFile["saved"]) => fileDocumentData(saved.absPath, saved.relPath, await fs.stat(saved.absPath));
 
 /** Indexes a general file exactly as a scan would. */
-export async function saveFile(req: FastifyRequest, { fields, saved }: SavedFile) {
+export async function saveFile(req: FastifyRequest, { fields, saved, id }: SavedFile) {
   const assetId = await orRemove(saved, () => checkAssetId(fields.assetId || undefined));
   const data = await indexFile(saved);
   const doc = await prisma.fileDocument.create({
     data: {
+      id,
       relPath: saved.relPath,
       ...data,
       assetId: assetId || data.assetId,

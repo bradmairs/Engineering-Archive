@@ -27,6 +27,7 @@ import scanRoutes from "./routes/scan.js";
 import searchRoutes from "./routes/search.js";
 import shareLinkRoutes from "./routes/shareLinks.js";
 import statsRoutes from "./routes/stats.js";
+import syncRoutes from "./routes/sync.js";
 import systemRoutes from "./routes/system.js";
 import tagRoutes from "./routes/tags.js";
 import trashRoutes from "./routes/trash.js";
@@ -118,6 +119,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   await app.register(externalRoutes);
   await app.register(ingestRoutes);
+  await app.register(syncRoutes);
   await app.register(openapiRoutes);
   // Unauthenticated by design — looked up by an unguessable share token
   // instead of a session/API key (see routes/publicShare.ts).

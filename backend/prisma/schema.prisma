@@ -249,7 +249,7 @@ model ApiKey {
   label      String // e.g. "SirisAI", "APD (GVW)"
   keyHash    String    @unique
   keyPrefix  String // first few chars of the raw key, for display/identification only
-  scopes     String // comma-separated: "read", "write"
+  scopes     String // comma-separated: "read", "write", "sync"
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   revokedAt  DateTime?

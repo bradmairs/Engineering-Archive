@@ -6,7 +6,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.8.0** ([release notes](docs/releases/2.8.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.9.0** ([release notes](docs/releases/2.9.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -263,11 +263,18 @@ button. Permanently deleting an asset also deletes its saved reports.
 
 The **Integrations** page in the app manages API keys for other services to
 talk to this archive. Every external call is authenticated with an
-`X-API-Key` header checked against a key created there; keys carry a `read`
-and/or `write` scope and can be revoked at any time. Full request examples
+`X-API-Key` header checked against a key created there; keys carry a `read`,
+`write` and/or `sync` scope and can be revoked at any time. Full request examples
 (with your actual server URL and a placeholder for the key) are shown on
 that page once you're running the app — the summary below is just the shape
 of each integration.
+
+### My As-Built
+
+Brad's own edition of the native As-Built app syncs both ways with this
+archive over `/api/sync/v1`, using a key with only the `sync` scope. That
+scope can see and change everything the archive holds, so it's separate from
+`read` and `write`. See [docs/sync.md](docs/sync.md).
 
 ### SirisAI
 
