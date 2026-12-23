@@ -76,6 +76,13 @@ async function saveProgress(scanRunId: string, stats: ScanStats) {
 // Items whose missing thumbnail was already retried since the server started: a damaged photo shouldn't be re-tried every hour.
 const thumbnailRetried = new Set<string>();
 
+/** Whether an item has a thumbnail and its file is really there. Before 2.4.3 deleting one photo could take another's. */
+async function thumbnailOnDisk(relPath: string | null): Promise<boolean> {
+  if (!relPath) return false;
+  // Only a file that has definitely gone is remade; any other error is left for the next scan.
+  return !(await isGone(path.join(config.thumbnailDir, relPath)));
+}
+
 export async function scanMedia(scanRunId: string, allowMassRemoval = false): Promise<ScanStats> {
   const stats = newStats();
   const seenRelPaths = new Set<string>();
@@ -101,7 +108,7 @@ export async function scanMedia(scanRunId: string, allowMassRemoval = false): Pr
       const existing = known.get(file.relPath);
       if (existing && existing.modifiedAt.getTime() === file.stat.mtime.getTime() && existing.fileSize === file.stat.size) {
         const shared = !!existing.thumbnailPath && (thumbnailUses.get(existing.thumbnailPath) ?? 0) > 1;
-        if (shared || (!existing.thumbnailPath && !thumbnailRetried.has(existing.id))) {
+        if (shared || (!thumbnailRetried.has(existing.id) && !(await thumbnailOnDisk(existing.thumbnailPath)))) {
           thumbnailRetried.add(existing.id);
           const thumbnailPath = await generateThumbnail(kind, file.absPath, existing.durationSec);
           if (thumbnailPath) await prisma.mediaItem.update({ where: { id: existing.id }, data: { thumbnailPath } });
