@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { Role } from "../api/types";
+import { Logo } from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 
 interface NavItem {
@@ -133,6 +134,7 @@ export default function NavBar({
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
       {/* Desktop/tablet layout */}
       <div className="mx-auto hidden max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:flex">
+        <Logo className="-mr-2 h-8 w-8" />
         <span className="flex items-baseline gap-2">
           <span className="whitespace-nowrap text-lg font-semibold text-brand-700 dark:text-brand-400">
             Siris <span className="hidden 2xl:inline">Engineering </span>Archive
@@ -185,6 +187,7 @@ export default function NavBar({
 
       {/* Mobile layout — a compact bar with a hamburger toggle, below md only */}
       <div className="flex items-center gap-2 px-4 py-3 md:hidden">
+        <Logo />
         <span className="flex-1 truncate text-base font-semibold text-brand-700 dark:text-brand-400">
           Siris Engineering Archive
         </span>

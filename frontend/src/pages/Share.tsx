@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { Logo } from "../components/Logo";
 import { formatBytes, formatDate, formatDateTime } from "../lib/format";
 
 /**
@@ -20,7 +21,10 @@ export default function Share() {
 
   return (
     <div className="mx-auto min-h-screen max-w-4xl px-4 py-8">
-      <p className="mb-6 text-xs font-semibold uppercase tracking-wide text-brand-600">Siris Engineering Archive — shared link</p>
+      <div className="mb-6 flex items-center gap-3">
+        <Logo />
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Siris Engineering Archive — shared link</p>
+      </div>
 
       {isLoading ? (
         <p className="text-slate-500">Loading…</p>
