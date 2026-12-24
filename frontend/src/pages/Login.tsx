@@ -64,7 +64,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
         <form onSubmit={handleCodeSubmit} className="glass w-full max-w-sm space-y-4 rounded-lg p-6">
           <div className="flex items-center gap-3">
             <Logo className="h-12 w-12" />
-            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</h1>
+            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">As-Built</h1>
           </div>
           <p className="text-sm text-slate-500">{useRecovery ? "Enter one of your recovery codes. Each works once." : "Enter the 6-digit code from your authenticator app."}</p>
 
@@ -140,7 +140,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
         <form onSubmit={handlePasswordSubmit} className="glass w-full max-w-sm space-y-4 rounded-lg p-6">
           <div className="flex items-center gap-3">
             <Logo className="h-12 w-12" />
-            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</h1>
+            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">As-Built</h1>
           </div>
 
           {error && (

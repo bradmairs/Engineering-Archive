@@ -23,7 +23,7 @@ export default function Share() {
     <div className="mx-auto min-h-screen max-w-4xl px-4 py-8">
       <div className="mb-6 flex items-center gap-3">
         <Logo />
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Siris Engineering Archive — shared link</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">As-Built — shared link</p>
       </div>
 
       {isLoading ? (

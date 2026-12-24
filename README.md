@@ -1,4 +1,6 @@
-# Siris Engineering Archive
+# As-Built (web app and server)
+
+Called Siris Engineering Archive before 2.9.2; the repo, folders, containers and backup folder keep that name.
 
 A self-hosted archive for water engineering site photos, videos and general
 work files. It indexes files living on NAS-backed volumes, pulls metadata

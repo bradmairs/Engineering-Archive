@@ -137,7 +137,7 @@ export default function NavBar({
         <Logo className="-mr-2 h-8 w-8" />
         <span className="flex items-baseline gap-2">
           <span className="whitespace-nowrap text-lg font-semibold text-brand-700 dark:text-brand-400">
-            Siris <span className="hidden 2xl:inline">Engineering </span>Archive
+            As-Built
           </span>
           <span className="text-xs text-slate-400" title="Version">
             {__APP_VERSION__}
@@ -189,7 +189,7 @@ export default function NavBar({
       <div className="flex items-center gap-2 px-4 py-3 md:hidden">
         <Logo />
         <span className="flex-1 truncate text-base font-semibold text-brand-700 dark:text-brand-400">
-          Siris Engineering Archive
+          As-Built
         </span>
         <button
           onClick={() => setMobileOpen((v) => !v)}
@@ -246,7 +246,7 @@ export default function NavBar({
               ),
             )}
           </nav>
-          <p className="text-xs text-slate-400">Siris Engineering Archive {__APP_VERSION__}</p>
+          <p className="text-xs text-slate-400">As-Built {__APP_VERSION__}</p>
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <Link to="/account" className="flex items-center gap-2 text-slate-500 hover:text-brand-600 hover:underline">

@@ -120,7 +120,7 @@ describe("nightly backups", () => {
     await backUpIfDue(log);
     await backUpIfDue(log);
     expect(await listBackups()).toEqual([]);
-    expect(received.map((r) => r.title)).toEqual(["Siris Engineering Archive: Nightly backup failed"]);
+    expect(received.map((r) => r.title)).toEqual(["As-Built: Nightly backup failed"]);
     await putFile("x");
     await backUpIfDue(log);
     expect(await listBackups()).toHaveLength(1);
@@ -147,7 +147,7 @@ describe("alerts", () => {
     expect(received).toEqual([]);
     await prisma.scanRun.create({ data: { target: "FILES", status: "FAILED", errors: JSON.stringify([{ path: "", message: "Disk error" }]) } });
     await checkAlerts(log);
-    expect(received).toEqual([{ title: "Siris Engineering Archive: The files scan failed", body: "Disk error" }]);
+    expect(received).toEqual([{ title: "As-Built: The files scan failed", body: "Disk error" }]);
   });
 
   it("sends newly overdue inspections as one message, each once", async () => {
@@ -191,7 +191,7 @@ describe("alerts", () => {
     const res = await call("POST", "/api/system/test-alert");
     smtp.close();
     expect(res.statusCode).toBe(200);
-    expect(mail).toMatch(/Subject: Siris Engineering Archive: Test alert/);
+    expect(mail).toMatch(/Subject: As-Built: Test alert/);
   });
 
   it("says so when no channel is set up, and is admin-only", async () => {
