@@ -33,7 +33,7 @@ export default async function backupRoutes(app: FastifyInstance) {
     await logAction(req, "backup.download", "Backup", null, { bytes: stat.size });
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     reply.header("Content-Type", "application/octet-stream");
-    reply.header("Content-Disposition", `attachment; filename="engineering-archive-backup-${timestamp}.db"`);
+    reply.header("Content-Disposition", `attachment; filename="as-built-backup-${timestamp}.db"`);
     reply.header("Content-Length", String(stat.size));
 
     const stream = createReadStream(tmpPath);

@@ -13,8 +13,8 @@ export default async function openapiRoutes(app: FastifyInstance) {
   app.get("/api/openapi.json", async () => ({
     openapi: "3.0.3",
     info: {
-      title: "Siris Engineering Archive",
-      version: "2.9.1",
+      title: "As-Built",
+      version: "2.9.2",
       description: "Read-only status and lookup endpoints for the water engineering photo/file archive.",
     },
     servers: [{ url: config.publicBaseUrl }],
