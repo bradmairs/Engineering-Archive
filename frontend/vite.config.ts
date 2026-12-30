@@ -27,8 +27,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
-        name: "Siris Engineering Archive",
-        short_name: "Siris Archive",
+        name: "As-Built",
+        short_name: "As-Built",
         description: "Self-hosted archive for water engineering site photos, videos and files",
         theme_color: "#0b0f14",
         background_color: "#0b0f14",

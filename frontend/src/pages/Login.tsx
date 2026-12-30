@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { api } from "../api/client";
+import { Logo } from "../components/Logo";
 
 export default function Login({ onSuccess }: { onSuccess: () => void }) {
   const [username, setUsername] = useState("");
@@ -61,7 +62,10 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
     <div className="flex min-h-screen items-center justify-center px-4">
       {challengeToken ? (
         <form onSubmit={handleCodeSubmit} className="glass w-full max-w-sm space-y-4 rounded-lg p-6">
-          <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</h1>
+          <div className="flex items-center gap-3">
+            <Logo className="h-12 w-12" />
+            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">As-Built</h1>
+          </div>
           <p className="text-sm text-slate-500">{useRecovery ? "Enter one of your recovery codes. Each works once." : "Enter the 6-digit code from your authenticator app."}</p>
 
           {error && (
@@ -134,7 +138,10 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
         </form>
       ) : (
         <form onSubmit={handlePasswordSubmit} className="glass w-full max-w-sm space-y-4 rounded-lg p-6">
-          <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">Siris Engineering Archive</h1>
+          <div className="flex items-center gap-3">
+            <Logo className="h-12 w-12" />
+            <h1 className="text-lg font-semibold text-brand-700 dark:text-brand-400">As-Built</h1>
+          </div>
 
           {error && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">

@@ -7,7 +7,7 @@ import { inspectionsDue } from "./inspections.js";
 
 type Log = { info: (msg: string) => void; warn: (obj: unknown, msg?: string) => void };
 
-const APP = "Siris Engineering Archive";
+const APP = "As-Built";
 const SEND_TIMEOUT_MS = 15_000;
 const DISK_LOW = 0.05;
 

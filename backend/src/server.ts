@@ -10,7 +10,7 @@ import { purgeExpiredTrash } from "./services/trash.js";
 const app = await buildApp();
 
 await app.listen({ port: config.port, host: "0.0.0.0" });
-app.log.info(`Siris Engineering Archive API listening on :${config.port}`);
+app.log.info(`As-Built API listening on :${config.port}`);
 
 let cycleRunning = false;
 

@@ -84,7 +84,7 @@ export function verifyTotp(secretBase32: string, code: string, time: number = Da
 
 /** The otpauth:// URI an authenticator app's "scan or enter a setup key" screen expects. */
 export function otpauthUrl(secretBase32: string, accountName: string): string {
-  const issuer = "Siris Engineering Archive";
+  const issuer = "As-Built";
   const label = encodeURIComponent(`${issuer}:${accountName}`);
   const params = new URLSearchParams({
     secret: secretBase32,

@@ -6,10 +6,10 @@ export default function RecoveryCodes({ codes, onDone }: { codes: string[]; onDo
   const text = codes.join("\n");
 
   function download() {
-    const url = URL.createObjectURL(new Blob([`Siris Engineering Archive recovery codes\nEach works once.\n\n${text}\n`], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([`As-Built recovery codes\nEach works once.\n\n${text}\n`], { type: "text/plain" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "siris-archive-recovery-codes.txt";
+    a.download = "as-built-recovery-codes.txt";
     a.click();
     URL.revokeObjectURL(url);
   }

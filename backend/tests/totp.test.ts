@@ -61,8 +61,8 @@ describe("totp", () => {
     const secret = generateSecret();
     const url = otpauthUrl(secret, "admin");
     expect(url).toContain("otpauth://totp/");
-    expect(url).toContain(encodeURIComponent("Siris Engineering Archive:admin"));
+    expect(url).toContain(encodeURIComponent("As-Built:admin"));
     expect(url).toContain(`secret=${secret}`);
-    expect(url).toContain("issuer=Siris");
+    expect(url).toContain("issuer=As-Built");
   });
 });

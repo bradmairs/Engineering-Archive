@@ -165,6 +165,21 @@ describe("scans never lose the archive", () => {
     expect(new Set(after).size).toBe(2);
     expect(after).not.toContain("IMG_1.jpg");
   });
+
+  it("remakes a thumbnail whose file has gone, and leaves the others alone", async () => {
+    await put(media("lost.jpg"), await photo("red"));
+    await put(media("kept.jpg"), await photo("blue"));
+    await scan("MEDIA");
+    const thumb = async (relPath: string) => (await prisma.mediaItem.findUniqueOrThrow({ where: { relPath } })).thumbnailPath!;
+    const [lost, kept] = [await thumb("lost.jpg"), await thumb("kept.jpg")];
+    await fs.rm(path.join(config.thumbnailDir, lost));
+    await scan("MEDIA");
+    const remade = await thumb("lost.jpg");
+    // A new name, so browsers and synced devices fetch it instead of keeping the gap.
+    expect(remade).not.toBe(lost);
+    expect((await fs.stat(path.join(config.thumbnailDir, remade))).size).toBeGreaterThan(0);
+    expect(await thumb("kept.jpg")).toBe(kept);
+  });
 });
 
 describe("uploads", () => {

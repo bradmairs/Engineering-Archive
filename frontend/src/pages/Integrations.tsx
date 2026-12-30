@@ -112,7 +112,7 @@ export default function Integrations() {
             <div>
               <h2 className="mb-1 font-semibold text-slate-800 dark:text-slate-200">Connecting My As-Built</h2>
               <p>
-                Create a key with only <strong>sync</strong> scope. In the app, open Settings → Engineering Archive, then
+                Create a key with only <strong>sync</strong> scope. In the app, open Settings → As-Built server, then
                 enter <code>{origin}</code> and the key. Changes go both ways. Revoke the key if you lose the device.
               </p>
             </div>

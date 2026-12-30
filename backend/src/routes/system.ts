@@ -27,7 +27,7 @@ export default async function systemRoutes(app: FastifyInstance) {
   app.post("/api/system/test-alert", async (_req, reply) => {
     const channels = alertChannels();
     if (!channels.ntfy && !channels.email) return reply.code(400).send({ error: "No alert channel is set up yet. Add one in .env and restart" });
-    const { ok, errors } = await notify("Test alert", "Alerts from the Engineering Archive reach you here.");
+    const { ok, errors } = await notify("Test alert", "Alerts from As-Built reach you here.");
     if (!ok) return reply.code(502).send({ error: `Couldn't send it. ${errors.join(". ")}` });
     return { errors };
   });
