@@ -110,6 +110,7 @@ const PAST: Record<string, string> = {
   "rename-with-ai": "re-ran AI naming on",
   "bulk-delete": "deleted several",
   "bulk-assign": "reassigned several",
+  "bulk-review": "reviewed several",
   "bulk-tag": "tagged several",
 };
 const NOUN: Record<string, string> = {

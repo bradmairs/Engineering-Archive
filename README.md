@@ -8,7 +8,7 @@ work files. It indexes files living on NAS-backed volumes, pulls metadata
 automatically, and lets you organize everything by **asset** (a pump
 station, reservoir, pipeline, etc.) and **asset type**.
 
-**Version 2.9.2** ([release notes](docs/releases/2.9.2.md); every release in [docs/releases/](docs/releases/)). Every change bumps
+**Version 2.10.0** ([release notes](docs/releases/2.10.0.md); every release in [docs/releases/](docs/releases/)). Every change bumps
 the version (Section.Feature.Fix, the same as SirisOS: a fix, a feature, or a whole new section) and merges to main once
 CI is green; a version bump tags and publishes the release ([docs/releases.md](docs/releases.md)).
 
@@ -554,7 +554,17 @@ until you confirm):
   row, writes a 2–4 sentence summary you can save as the description.
 - **Ask the AI** on the search results page — see [Search](#search).
 
-None of this is applied automatically — the description and suggestions
+**Tags for what's in the picture** are the one thing added without asking.
+Each photo and video is tagged as it's analysed (Pit, Pipe, Reservoir, Valve,
+Corrosion and so on, up to 8, from a fixed list in
+`backend/src/services/autoTags.ts`). Photos described before 2.10.0 are tagged
+from their descriptions at the next scan. A tag already in the archive keeps its
+own spelling, your own tags are never touched, and a tag you remove isn't put
+back. Search and the Gallery look in tags as well as names, places and assets,
+and every word has to match, so `valve hillcrest` works. Set
+`AUTO_TAG_ENABLED=false` to turn it off.
+
+Nothing else is applied automatically — the description and suggestions
 show up on the item's detail page (and in the Review queue) for you to
 review, and renaming the actual file on the NAS only happens when you
 click "Rename file to this." Prefer your own name instead? Every rename
@@ -993,6 +1003,7 @@ media metadata edits, duplicates, file uploads, drawings, and record editing.
 | `CORS_ORIGIN`                 | `*`                          | Lock to your public URL if reachable from the internet — see [Security](#security) |
 | `PUBLIC_BASE_URL`             | `http://localhost:8080`      | Cosmetic — used in the `/api/openapi.json` `servers` field |
 | `AI_VISION_ENABLED`           | `false`                      | Turns on AI photo/video analysis — see the section above |
+| `AUTO_TAG_ENABLED`            | `true`                       | Tags photos and videos with what is in them (needs descriptions) |
 | `OLLAMA_BASE_URL`             | `http://localhost:11434`     | Where your Ollama instance is reachable from this container |
 | `OLLAMA_VISION_MODEL`         | —                             | Vision-capable Ollama model name (e.g. `qwen3.5`)         |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | —                       | Creates the first login — see [Users & login](#users--login) |

@@ -29,6 +29,15 @@ export default function BulkMediaActionsBar({
     onError: showError,
   });
 
+  const bulkReview = useMutation({
+    mutationFn: (needsReview: boolean) => api.media.bulkReview(selectedIds, needsReview),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["review-queue"] });
+      invalidateAndClear();
+    },
+    onError: showError,
+  });
+
   const bulkTag = useMutation({
     mutationFn: (tagNames: string[]) => api.media.bulkTag(selectedIds, tagNames),
     onSuccess: () => {
@@ -96,6 +105,22 @@ export default function BulkMediaActionsBar({
           Tag
         </button>
       </form>
+
+      <button
+        onClick={() => bulkReview.mutate(false)}
+        disabled={bulkReview.isPending}
+        className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-white disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+      >
+        Mark reviewed
+      </button>
+      <button
+        onClick={() => bulkReview.mutate(true)}
+        disabled={bulkReview.isPending}
+        title="Put these back in Review, to name or tag them"
+        className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-white disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+      >
+        Back to Review
+      </button>
 
       <button
         onClick={() => {

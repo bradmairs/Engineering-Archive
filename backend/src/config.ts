@@ -77,6 +77,8 @@ export const config = {
   // off unless explicitly enabled, since it requires a reachable Ollama
   // instance with a vision-capable model pulled.
   aiVisionEnabled: bool(process.env.AI_VISION_ENABLED, false),
+  // Tags for what is in each photo (see services/autoTags.ts). On whenever photos are described.
+  autoTagEnabled: bool(process.env.AUTO_TAG_ENABLED, true),
   ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434",
   ollamaVisionModel: process.env.OLLAMA_VISION_MODEL ?? "",
 

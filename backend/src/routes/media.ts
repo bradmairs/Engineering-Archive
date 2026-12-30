@@ -10,6 +10,7 @@ import { MEDIA_LIST_SELECT } from "../services/mediaList.js";
 import { renameMediaFile, setMediaTags } from "../services/mediaEdit.js";
 import { runAiAnalysis } from "../services/mediaIngest.js";
 import { sanitizeBaseName } from "../services/fileOrganize.js";
+import { mediaWords } from "../services/searchQuery.js";
 import { photoPreview } from "../services/thumbnails.js";
 import { toCsv } from "../utils/csv.js";
 import { HttpError } from "../utils/httpError.js";
@@ -52,7 +53,7 @@ function buildMediaWhere(query: ListQuery): Record<string, unknown> {
   if (kind) where.kind = kind;
   if (assetTypeId) where.asset = { assetTypeId };
   if (tag) where.tags = { some: { tag: { name: tag } } };
-  if (q) where.fileName = { contains: q };
+  if (q) where.AND = mediaWords(q);
   if (from || to) {
     where.capturedAt = {
       ...(from ? { gte: rangeStart(from) } : {}),
@@ -303,9 +304,20 @@ export default async function mediaRoutes(app: FastifyInstance) {
 
     const { count } = await prisma.mediaItem.updateMany({
       where: { id: { in: ids }, deletedAt: null },
-      data: { assetId, needsReview: false },
+      // Filing isn't reviewing: what's waiting in Review stays there, to be named and tagged, until someone marks it reviewed.
+      data: { assetId },
     });
     await logAction(req, "media.bulk-assign", "MediaItem", null, { count, ids, assetId });
+    return { count };
+  });
+
+  /** Marks a batch as reviewed, or puts it back in Review. */
+  app.post<{ Body: { ids?: string[]; needsReview?: boolean } }>("/api/media/bulk-review", async (req, reply) => {
+    const ids = checkIds(req.body.ids);
+    const { needsReview } = req.body;
+    if (typeof needsReview !== "boolean") return reply.code(400).send({ error: "needsReview must be true or false" });
+    const { count } = await prisma.mediaItem.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { needsReview } });
+    await logAction(req, "media.bulk-review", "MediaItem", null, { count, ids, needsReview });
     return { count };
   });
 

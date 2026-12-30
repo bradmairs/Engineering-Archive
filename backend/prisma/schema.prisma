@@ -153,6 +153,8 @@ model MediaItem {
   aiSuggestedAssetId String?
   aiSuggestedAsset   Asset?    @relation("AiSuggestedAsset", fields: [aiSuggestedAssetId], references: [id])
   aiAnalyzedAt       DateTime?
+  // Set once tags for what's in the picture have been added (services/autoTags.ts), so a tag someone removes stays removed.
+  autoTaggedAt       DateTime?
 
   // Set when this item arrived via an external integration (e.g. the APD
   // project management app) rather than the filesystem scanner, so a

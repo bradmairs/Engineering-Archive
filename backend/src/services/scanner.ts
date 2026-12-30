@@ -2,6 +2,7 @@ import path from "node:path";
 import { config, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS } from "../config.js";
 import { prisma } from "../db.js";
 import { isGone, volumeOnline } from "../utils/volume.js";
+import { tagDescribed } from "./autoTags.js";
 import { sha1File } from "./checksum.js";
 import { fileDocumentData } from "./fileIngest.js";
 import { walk } from "./fsWalk.js";
@@ -91,6 +92,7 @@ export async function scanMedia(scanRunId: string, allowMassRemoval = false): Pr
     select: { id: true, relPath: true, kind: true, fileSize: true, modifiedAt: true, thumbnailPath: true, durationSec: true, aiAnalyzedAt: true },
   });
   await requireVolume(config.mediaRoot, "media", rows.length);
+  await tagDescribed();
   const known = new Map(rows.map((r) => [r.relPath, r]));
   // Before 2.4.3 a photo and a video with the same name shared one thumbnail; those get their own again.
   const thumbnailUses = new Map<string, number>();

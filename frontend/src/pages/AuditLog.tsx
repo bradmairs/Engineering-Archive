@@ -9,6 +9,7 @@ const ACTION_LABELS: Record<string, string> = {
   "media.rename": "Renamed media file",
   "media.delete": "Moved media to trash",
   "media.bulk-assign": "Bulk-reassigned media",
+  "media.bulk-review": "Marked media reviewed or to review",
   "media.bulk-tag": "Bulk-tagged media",
   "media.bulk-delete": "Bulk-moved media to trash",
   "media.upload": "Uploaded media",
