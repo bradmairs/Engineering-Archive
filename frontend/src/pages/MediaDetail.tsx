@@ -158,7 +158,7 @@ export default function MediaDetail() {
                     <div className="flex items-center gap-2">
                       <span className="flex-1 truncate">{item.aiSuggestedAsset.name}</span>
                       <button
-                        onClick={() => update.mutate({ assetId: item.aiSuggestedAsset!.id, needsReview: false })}
+                        onClick={() => update.mutate({ assetId: item.aiSuggestedAsset!.id })}
                         className="shrink-0 rounded-md border border-violet-300 px-2 py-1 text-xs hover:bg-violet-100 dark:border-violet-800 dark:hover:bg-violet-900/40"
                       >
                         Use this asset
@@ -207,7 +207,7 @@ export default function MediaDetail() {
             <select
               value={item.assetId ?? ""}
               disabled={!isAdmin}
-              onChange={(e) => update.mutate({ assetId: e.target.value || null, needsReview: false })}
+              onChange={(e) => update.mutate({ assetId: e.target.value || null })}
               className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
             >
               <option value="">Unassigned</option>

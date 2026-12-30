@@ -5,6 +5,37 @@ import { MEDIA_LIST_SELECT } from "./mediaList.js";
 const RESULT_LIMIT = 15;
 
 /**
+ * Every word must be somewhere in the item: its name, place, asset, tags, description or metadata. So "valve
+ * hillcrest" finds a photo tagged Valve and filed on Hillcrest pump station.
+ */
+export const mediaWords = (q: string) =>
+  q
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 10)
+    .map((word) => ({
+      OR: [
+        { fileName: { contains: word } },
+        { relPath: { contains: word } },
+        { cameraMake: { contains: word } },
+        { cameraModel: { contains: word } },
+        { lensModel: { contains: word } },
+        { locationName: { contains: word } },
+        { address: { contains: word } },
+        { asset: { name: { contains: word } } },
+        { tags: { some: { tag: { name: { contains: word } } } } },
+        // Falls back to a substring match over the full raw EXIF/IPTC/XMP
+        // blob so camera settings and other fields not broken out into
+        // their own columns (aperture, ISO, GPS processing method, etc.)
+        // are still searchable.
+        { rawMetadata: { contains: word } },
+        // AI-generated scene/equipment description (see aiAnalysis.ts).
+        { aiDescription: { contains: word } },
+      ],
+    }));
+
+/**
  * The cross-entity search behind both the login-protected /api/search (the web
  * UI) and the API-key /api/external/search (other services) — one query, so
  * the two can't drift apart.
@@ -25,24 +56,7 @@ export async function runSearch(q: string, range: { from?: Date; to?: Date } = {
       where: {
         deletedAt: null,
         ...(dated ? { capturedAt: dated } : {}),
-        OR: [
-          { fileName: { contains: q } },
-          { relPath: { contains: q } },
-          { cameraMake: { contains: q } },
-          { cameraModel: { contains: q } },
-          { lensModel: { contains: q } },
-          { locationName: { contains: q } },
-          { address: { contains: q } },
-          { asset: { name: { contains: q } } },
-          { tags: { some: { tag: { name: { contains: q } } } } },
-          // Falls back to a substring match over the full raw EXIF/IPTC/XMP
-          // blob so camera settings and other fields not broken out into
-          // their own columns (aperture, ISO, GPS processing method, etc.)
-          // are still searchable.
-          { rawMetadata: { contains: q } },
-          // AI-generated scene/equipment description (see aiAnalysis.ts).
-          { aiDescription: { contains: q } },
-        ],
+        AND: mediaWords(q),
       },
       select: MEDIA_LIST_SELECT,
       take: RESULT_LIMIT,

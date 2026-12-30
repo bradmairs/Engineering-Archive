@@ -77,13 +77,13 @@ export default function Gallery() {
     <div className="flex flex-col gap-6 md:flex-row">
       <aside className="w-full space-y-4 md:w-56 md:shrink-0">
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-500">Search filename</label>
+          <label className="mb-1 block text-xs font-medium text-slate-500">Search names, tags, places</label>
           <input
             defaultValue={q ?? ""}
             onKeyDown={(e) => {
               if (e.key === "Enter") updateParam("q", (e.target as HTMLInputElement).value || undefined);
             }}
-            placeholder="e.g. IMG_0012"
+            placeholder="e.g. valve hillcrest"
             className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
         </div>

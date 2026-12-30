@@ -144,6 +144,8 @@ export const api = {
       request<MediaItem>(`/media/${id}/rename`, { method: "POST", body: JSON.stringify({ name }) }),
     bulkAssign: (ids: string[], assetId: string | null) =>
       request<{ count: number }>("/media/bulk-assign", { method: "POST", body: JSON.stringify({ ids, assetId }) }),
+    bulkReview: (ids: string[], needsReview: boolean) =>
+      request<{ count: number }>("/media/bulk-review", { method: "POST", body: JSON.stringify({ ids, needsReview }) }),
     bulkTag: (ids: string[], tagNames: string[]) =>
       request<{ count: number }>("/media/bulk-tag", { method: "POST", body: JSON.stringify({ ids, tagNames }) }),
     bulkDelete: (ids: string[]) =>

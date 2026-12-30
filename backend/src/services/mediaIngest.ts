@@ -1,5 +1,6 @@
 import path from "node:path";
 import { analyzeMediaItem } from "./aiAnalysis.js";
+import { addAutoTags } from "./autoTags.js";
 import { config } from "../config.js";
 import { prisma } from "../db.js";
 import { resolveAsset } from "./assetMatch.js";
@@ -69,6 +70,7 @@ export async function runAiAnalysis(
         aiAnalyzedAt: new Date(),
       },
     });
+    if (config.autoTagEnabled) await addAutoTags(item.id, result.tags);
     return true;
   } catch {
     // Leave aiAnalyzedAt null so a later scan retries this item.
